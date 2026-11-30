@@ -26,6 +26,18 @@ Die Artefakt-Fassung ist die Hauptfassung. `node tools/baue_artefakt.mjs` baut s
 (`artefakt/seneca.html`) aus `index.html`, `style.css`, `pruefung.js`, `daten.js`, `werkstatt.js`
 und `app.js`; veröffentlicht wird sie mit den Fähigkeiten `sample` (mit Bildern), `db` und `user`.
 
+## Vokabeln zum Anhören (`hoeren/`)
+
+Eigene kleine App im Unterordner: https://luperttrading-lab.github.io/latein-seneca/hoeren/ – der Wortschatz einer
+Lektion, gesprochen (ElevenLabs, Stimme Helmut Stieglbauer), mit mitlaufender Liste, Tempo, Denkpause und wählbarer
+Zahl der Bedeutungen. Auf dem iPhone über „Teilen → Zum Home-Bildschirm“ als eigene App ablegbar.
+
+- Eigener Service Worker (`hoeren/sw.js`, Speicher `latein-hoeren`) und eigene Versionsmarke (`APP_VERSION` in
+  `hoeren/index.html`); der Tipp auf die Versionsnummer oben rechts prüft auf Updates.
+- Der Ordner wird **gebaut, nicht von Hand geändert**: Quelle, Wortliste und Bauanleitung liegen im privaten Repo
+  `fragen-allgemein`, Ordner `latein/` (`spuren.sh`, `app.py`; dort `VERSION` hochzählen).
+- Die sechs MP3 (zusammen rund 40 MB) sind die Tonspuren der Lektion; jede neue Fassung legt sie neu ins Git.
+
 ## Aufbau
 
 | Datei | Inhalt |
