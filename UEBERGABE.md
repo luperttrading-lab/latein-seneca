@@ -27,13 +27,26 @@ Daraus folgt die Empfehlung: **den Scanner in „Latein Satz für Satz“ einbau
 
 ## 3. Wo der Scanner andocken soll
 
-Schnittstelle, die die Scan-Sitzung liefern sollte – eine reine Funktion ohne Oberfläche:
+Der Rechenkern existiert (Repo `luperttrading-lab/Latein-satz`, Zweig `claude/sleepy-cannon-fde25u`,
+noch nicht auf `main`): `entzerre(bild, { brennweite })` aus `kern/entzerren.js`, `bild = {w, h, data}`
+(RGBA wie `ImageData`), Ergebnis `{bild, karte, diag}`; ES-Module ohne fremde Pakete.
+
+Die Übersetzungs-App braucht darum nur eine dünne Hülle:
 
 ```js
-// Nimmt ein Foto (Blob/File, auch PNG aus der Zwischenablage), liefert das begradigte,
-// beschnittene Seitenbild als JPEG-Blob. Darf werfen, wenn keine Seite erkannt wird.
-async function begradige(bild) { /* … */ return jpegBlob; }
+// Foto (Blob/File, auch PNG aus der Zwischenablage) → begradigtes Seitenbild als JPEG-Blob.
+// Darf werfen, wenn keine Seite erkannt wird; dann nimmt die App das Foto unverändert.
+async function begradige(datei) {
+  // Blob → Canvas → ImageData → entzerre({w,h,data}, {brennweite aus EXIF, falls vorhanden})
+  // → ImageData → Canvas → toBlob('image/jpeg', 0.9); Rechnung in einem Web Worker (blob:-URL),
+  // damit die Oberfläche nicht einfriert.
+}
 ```
+
+Was die Scan-Sitzung dafür liefern sollte: den Zweig nach `main` bringen, `kern/` frei von DOM und
+Node-Abhängigkeiten halten (ist es laut README), Rechenzeit für ein Handyfoto (≈ 1500 × 2000) im
+Browser messen und nennen. Die Übersetzungs-App bündelt `kern/*.js` beim Bauen (Module zu einem
+Skript zusammenziehen) – im Artefakt gibt es keine Nachlade-Imports.
 
 Einhängepunkt in `werkstatt.js`, Funktion `nimmFotos(dateien)` (Schritt 1 „Foto der Buchseite“):
 jedes gewählte, aufgenommene oder eingefügte Bild durch `begradige()` schicken, bevor es in
