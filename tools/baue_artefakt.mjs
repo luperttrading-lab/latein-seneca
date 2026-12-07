@@ -78,7 +78,7 @@ ${skripte}
   const ziel = new URL('../artefakt/offline/', import.meta.url);
   mkdirSync(ziel, { recursive: true });
   writeFileSync(new URL('index.html', ziel), html);
-  for (const f of ['offline/manifest.webmanifest', 'offline/sw.js', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'])
+  for (const f of ['offline/manifest.webmanifest', 'offline/sw.js', 'offline/icon-192.png', 'offline/icon-512.png', 'offline/apple-touch-icon.png'])
     copyFileSync(new URL('../' + f, import.meta.url), new URL(f.split('/').pop(), ziel));
   console.log(`artefakt/offline/: Offline-App ${konfig.name}, Version ${version}, ${(html.length / 1024).toFixed(0)} KB`);
 }

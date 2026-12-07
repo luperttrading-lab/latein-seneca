@@ -37,8 +37,8 @@ nur in der Fassung „Seneca übersetzen“.
 (`artefakt/latein.html`, `artefakt/seneca.html`) aus `index.html`, `style.css`, `pruefung.js`,
 `daten.js`, `werkstatt.js` und `app.js`; Name, Startansicht und ob Seneca eingebaut ist (`eingebaut`) setzt
 `window.APP_KONFIG`. Ohne `APP_KONFIG` gilt die Seneca-Web-App (`index.html`). Dasselbe Skript erzeugt
-`artefakt/offline/` für die Offline-App: `index.html` mit allem eingebettet, Manifest und Service Worker (Quellen in
-`offline/`), Symbole. Diesen Ordner in die Wurzel des Repos `luperttrading-lab/Latein-satz` kopieren und dort auf
+`artefakt/offline/` für die Offline-App: `index.html` mit allem eingebettet, Manifest, Service Worker und eigene Symbole
+(blau mit gelbem L, Quellen in `offline/`). Diesen Ordner in die Wurzel des Repos `luperttrading-lab/Latein-satz` kopieren und dort auf
 `main` bringen. Alle Pages des Kontos teilen sich eine Adresse: Gerätespeicher getrennt über `seneca.*`/`latein.*`,
 jeder Service Worker räumt nur eigene Caches.
 `daten.js` steckt trotzdem in allen Fassungen: `werkstatt.js` nimmt einen Seneca-Satz als Formatbeispiel für Claude.
