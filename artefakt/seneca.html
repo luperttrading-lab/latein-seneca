@@ -416,13 +416,29 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .ws .datei { display: inline-block; }
 .nurpages { margin-top: 12px; }
 .nurpages a { color: var(--akzent); }
+.wege { margin: 8px 0 12px; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.wege a { color: var(--akzent); }
+#weiter-feld { min-height: 110px; font: 12px ui-monospace, monospace; margin-top: 8px; }
+.bib > .btn2 { align-self: stretch; }
+.offline .weiter { display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: var(--akzent-text);
+  background: var(--akzent); border: 0; border-radius: 16px; padding: 16px 18px; cursor: pointer; }
+.offline .weiter .tmarke { color: inherit; opacity: .85; }
+.offline .weiter .ttitel { font-family: var(--serif); font-size: 22px; font-weight: 600; line-height: 1.25; }
+.offline .weiter .tstand { font-size: 14px; color: inherit; opacity: .9; font-variant-numeric: tabular-nums; }
+.tkarte .tstand, .offline .weiter .tstand { align-self: auto; }   /* sonst greift die Regel der Textliste (Spalte 2, zentriert) */
+.offline .tbild { width: 58px; min-height: 76px; }
+.offline .tkarte .ttitel { font-size: 18px; }
+.offline .bearb { align-self: center; border: 0; color: var(--leise); }
+.offline .klein { font-size: 13px; margin: 0; }
+.offline a, .willkommen a { color: var(--akzent); }
+.willkommen h2 { margin-top: 0; }
 
 </style>
-<script>const APP_VERSION = '3.1'; window.APP_KONFIG = {"name":"Seneca übersetzen","start":"text","beispiel":false};</script>
+<script>const APP_VERSION = '3.2'; window.APP_KONFIG = {"name":"Seneca übersetzen","start":"text","beispiel":false,"eingebaut":true};</script>
 </head>
 <body>
 <header class="kopf">
-  <div class="werk"><span class="autor" id="autor">Seneca</span> <span class="schrift" id="schrift">De vita beata</span></div>
+  <div class="werk"><span class="autor" id="autor">Latein Satz für Satz</span> <span class="schrift" id="schrift"></span></div>
   <button class="version" id="version" type="button" aria-label="Nach Update suchen"></button>
 </header>
 
@@ -3030,14 +3046,18 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
 })();
 
 'use strict';
-/* Übersetzungshilfe Seneca – Logik. Daten: daten.js (TEXTE, eingebaut) und eigene Seiten.
+/* Latein Satz für Satz – Logik. Daten: daten.js (TEXTE, eingebaut) und eigene Seiten.
    Läuft an zwei Orten: als Artefakt in claude.ai (Stand im Konto, neue Seiten per Foto über werkstatt.js)
    und als Web-App auf GitHub Pages (Stand im Gerät, neue Seiten nur per Einfügen). */
 
-// Die Fassung in claude.ai – von der Pages-Fassung aus verlinkt
-const ARTEFAKT = 'https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx';
+// Die Fassung in claude.ai (Fotos, Analyse) und die Web-App (offline) – sie verweisen aufeinander
+const ARTEFAKT = 'https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz';
+const WEBAPP = 'https://luperttrading-lab.github.io/latein-seneca/';
+const IM_ARTEFAKT = !!(window.claude && typeof window.claude.use === 'function');
 // Fassung: Name, Startansicht, eingebauter Text als Beispiel – setzt tools/baue_artefakt.mjs über window.APP_KONFIG
-const KONFIG = Object.assign({ name: 'Seneca übersetzen', start: 'text', beispiel: false }, window.APP_KONFIG || {});
+// eingebaut: ob der von Hand analysierte Seneca-Text aus daten.js in der Bibliothek steht (nur „Seneca übersetzen“)
+const KONFIG = Object.assign({ name: 'Latein Satz für Satz', start: 'bibliothek', beispiel: false, eingebaut: false }, window.APP_KONFIG || {});
+const EINGEBAUT = KONFIG.eingebaut ? TEXTE : [];
 
 const ROLLEN = { P: 'Prädikat', S: 'Subjekt', O: 'Objekt / Ergänzung', A: 'Adverbiale', T: 'Attribut', K: 'Konnektor / Einleitewort', V: 'Anrede' };
 // Legende: jede Rolle so gezeigt, wie sie im Text aussieht (Klasse, Beschriftung)
@@ -3091,15 +3111,37 @@ function bereite(text) {
   }
 }
 
-// ───────────────────────────── Speicher: Konto (claude.ai) oder Gerät (localStorage)
+// ───────────────────────────── Speicher: Konto (claude.ai) oder Gerät (localStorage, eigene Seiten in IndexedDB)
 // Dokumente: stand (Fortschritt), vokabeln, werkstatt (angefangene Seite), texte/<id> (eigene Seiten als JSON-Text).
 // Im Konto liegt alles unter data/users/<id>/ – privat, auf jedem Gerät gleich. Auf dem Gerät unter seneca.*.
 const use = n => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n) : Promise.resolve(null));
 const klon = x => (x == null ? x : JSON.parse(JSON.stringify(x)));
 let db = null, uid = null, sample = null, grenzen = null, assets = null, geladen = false;
 
+// Eigene Seiten auf dem Gerät: je Seite ein Eintrag in IndexedDB. localStorage fasst nur etwa 5 MB, das sind
+// rund 25 Lektionen zu je 100 kB; bis Version 3.1 lagen die Seiten dort (seneca.importe) und ziehen beim Laden um.
+const Geraet = {
+  bank: null,
+  oeffne() {
+    return this.bank || (this.bank = new Promise((ok, nein) => {
+      const a = indexedDB.open('latein-seiten', 1);
+      a.onupgradeneeded = () => a.result.createObjectStore('texte', { keyPath: 'id' });
+      a.onsuccess = () => ok(a.result);
+      a.onerror = a.onblocked = () => nein(a.error || new Error('gesperrt'));
+    }));
+  },
+  async lauf(modus, tu) {
+    const bank = await this.oeffne();
+    return new Promise((ok, nein) => {
+      const t = bank.transaction('texte', modus), anfrage = tu(t.objectStore('texte'));
+      t.oncomplete = () => ok(anfrage && anfrage.result);
+      t.onerror = t.onabort = () => nein(t.error || new Error('abgebrochen'));
+    });
+  },
+};
+
 const Lager = {
-  art: 'geraet',
+  art: 'geraet', idb: false,
   letzt: {}, kette: {},
   ref(name) { return db.doc(`data/users/${uid}/${name}`); },
   texte() { return db.collection(`data/users/${uid}/bibliothek/texte`); },
@@ -3128,21 +3170,34 @@ const Lager = {
       const q = await this.texte().get();
       return q.docs.map(d => d.data().json).filter(x => typeof x === 'string');
     }
-    try { return JSON.parse(localStorage.getItem('seneca.importe')) || []; } catch (_) { return []; }
+    let alt = [];
+    try { alt = JSON.parse(localStorage.getItem('seneca.importe')) || []; } catch (_) {}
+    try {
+      if (alt.length) {                         // Umzug aus dem alten Speicher, erst danach dort löschen
+        await Geraet.lauf('readwrite', s => { for (const roh of alt) { try { s.put({ id: JSON.parse(roh).id, json: roh }); } catch (_) {} } });
+        try { localStorage.removeItem('seneca.importe'); } catch (_) {}
+      }
+      const zeilen = await Geraet.lauf('readonly', s => s.getAll());
+      this.idb = true;
+      return zeilen.map(z => z.json).filter(x => typeof x === 'string');
+    } catch (_) { return alt; }                 // kein IndexedDB (z. B. privates Surfen): weiter wie bisher
   },
-  async speichereText(id, json, alle) {
+  // Liefert ein Versprechen (Konto, IndexedDB) oder wirft sofort, wenn der alte Gerätespeicher voll ist
+  speichereText(id, json, alle) {
     if (this.art === 'konto') return this.texte().doc(id).set({ id, json });
+    if (this.idb) return Geraet.lauf('readwrite', s => s.put({ id, json }));
     try { localStorage.setItem('seneca.importe', JSON.stringify(alle)); }
     catch (_) { throw new Error('voll'); }
   },
   loescheText(id, alle) {
     if (this.art === 'konto') return this.texte().doc(id).delete().catch(() => {});
+    if (this.idb) return Geraet.lauf('readwrite', s => s.delete(id)).catch(() => {});
     try { localStorage.setItem('seneca.importe', JSON.stringify(alle)); } catch (_) {}
   },
 };
 
 let importRoh = [];               // eigene Seiten als JSON-Zeichenketten (ohne Laufzeitfelder)
-const ALLE = [...TEXTE];
+const ALLE = [...EINGEBAUT];
 ALLE.forEach(bereite);
 let TEXT = null, SAETZE = [];
 
@@ -3154,10 +3209,10 @@ let stand = neuerStand();
 
 function waehleText(id) {
   if (TEXT) stand.pos[TEXT.id] = stand.satz;
-  TEXT = ALLE.find(t => t.id === id) || ALLE[0];
-  SAETZE = TEXT.saetze;
-  stand.text = TEXT.id;
-  stand.satz = stand.pos[TEXT.id] ?? 0;
+  TEXT = ALLE.find(t => t.id === id) || ALLE[0] || null;   // null: Bibliothek noch leer
+  SAETZE = TEXT ? TEXT.saetze : [];
+  stand.text = TEXT ? TEXT.id : null;
+  stand.satz = TEXT ? stand.pos[TEXT.id] ?? 0 : 0;
   if (!(stand.satz >= 0 && stand.satz < SAETZE.length)) stand.satz = 0;
 }
 
@@ -3632,35 +3687,38 @@ function renderNeu() {
   if (sample) return Werkstatt.render($('haupt'));
   // Ohne Claude (GitHub Pages): auf die Fassung in claude.ai verweisen, Einfügen bleibt als Weg
   $('haupt').innerHTML = `<button class="btn2 klein" data-tab="bibliothek" type="button">‹ Zur Bibliothek</button><h2>Neue Seite</h2>
-    <p>Fotos von Buchseiten analysiert die App nur in claude.ai – dort gehört Claude zur App. <a href="${ARTEFAKT}" target="_blank" rel="noopener">Seneca übersetzen in claude.ai öffnen</a></p>
+    <p>Fotos von Buchseiten analysiert die App nur in claude.ai – dort gehört Claude zur App. <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai öffnen</a></p>
     <div class="karte nurpages"><h3 style="margin-top:0">Seite einfügen</h3>
-      <p class="leise">Hast du anderswo eine fertig analysierte Seite als Text, füge sie hier ein.</p>
+      <ol class="wege"><li>In claude.ai bei einer fertigen Seite auf <b>Offline-App</b> tippen, dann auf <b>Kopieren</b>.</li>
+        <li>Hier auf <b>Aus der Zwischenablage übernehmen</b> tippen und „Einsetzen“ bestätigen.</li></ol>
+      <div class="knoepfe"><button class="btn" data-act="import-ablage">Aus der Zwischenablage übernehmen</button></div>
+      <div class="rueck" id="import-meldung" hidden style="margin-top:12px"></div>
+      <p class="leise" style="margin-top:14px">Geht das nicht, füge den kopierten Text von Hand ein – eine Seite oder mehrere auf einmal.</p>
       <textarea id="import-feld" placeholder="Hier einfügen …" autocomplete="off" spellcheck="false"></textarea>
       <label class="btn2 datei">Oder Datei wählen (.json)<input type="file" id="import-datei" accept=".json,application/json,text/plain"></label>
-      <div class="rueck" id="import-meldung" hidden></div>
-      <div class="knoepfe" style="margin-top:12px"><button class="btn" data-act="importieren">Übernehmen</button></div></div>`;
+      <div class="knoepfe" style="margin-top:12px"><button class="btn2" data-act="importieren">Eingefügten Text übernehmen</button></div></div>`;
 }
 
 function render() {
   if (!geladen) { $('haupt').innerHTML = '<p class="lade">Dein Stand wird geladen …</p>'; return; }
-  const imText = stand.tab === 'text';
+  const imText = stand.tab === 'text' && !!TEXT;
   $('autor').textContent = imText ? (TEXT.autor || '') : KONFIG.name;
   $('schrift').textContent = imText ? TEXT.titel : '';
-  const reiter = stand.tab === 'neu' ? 'bibliothek' : stand.tab;
+  const reiter = stand.tab === 'neu' || (stand.tab === 'text' && !TEXT) ? 'bibliothek' : stand.tab;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('an', b.dataset.tab === reiter));
   if (stand.tab === 'methode') renderMethode();
   else if (stand.tab === 'vokabeln') renderVokabeln();
   else if (stand.tab === 'neu') renderNeu();
-  else if (stand.tab === 'bibliothek') renderBibliothek();
+  else if (stand.tab === 'bibliothek' || !TEXT) renderBibliothek();
   else renderText();
 }
 
 // ───────────────────────────── Bibliothek: alle Texte mit Foto, Fortschritt, zuletzt benutzt
-let bibSuche = '';
+let bibSuche = '', bearbeiten = false;   // bearbeiten: Web-App zeigt „Entfernen“ nur auf Wunsch
 const datum = ms => ms ? new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
 function marke(t) {
-  if (TEXTE.includes(t)) return KONFIG.beispiel ? 'Beispiel · von Hand geprüft' : 'von Hand geprüft';
+  if (EINGEBAUT.includes(t)) return KONFIG.beispiel ? 'Beispiel · von Hand geprüft' : 'von Hand geprüft';
   return t.auto ? 'automatisch erstellt' : '';
 }
 
@@ -3672,8 +3730,8 @@ function bildHtml(fotos, erstesWort) {
 function karteHtml(t) {
   const n = t.saetze.length, fertig = fortschritt(t), proz = Math.round(100 * fertig / n);
   const zuletzt = stand.zuletzt[t.id], erstes = t.saetze[0]?.w.find(x => !x.p)?.t;
-  const eigen = !TEXTE.includes(t);
-  return `<li class="tkarte ${t.id === TEXT.id ? 'hier' : ''}">
+  const eigen = !EINGEBAUT.includes(t);
+  return `<li class="tkarte ${t === TEXT ? 'hier' : ''}">
     <button class="toffnen" data-act="oeffne" data-id="${esc(t.id)}">
       <span class="tbild">${bildHtml(t.fotos, erstes)}</span>
       <span class="tinfo">
@@ -3681,13 +3739,14 @@ function karteHtml(t) {
         <span class="tunter">${esc([t.untertitel, t.autor].filter(Boolean).join(' · '))}</span>
         <span class="tbalken" aria-hidden="true"><i style="width:${proz}%"></i></span>
         <span class="tstand">${fertig} von ${n} Sätzen${zuletzt ? ' · zuletzt ' + datum(zuletzt) : t.erstellt ? ' · neu seit ' + esc(t.erstellt.split('-').reverse().join('.')) : ''}</span>
-        ${marke(t) ? `<span class="tmarke">${esc(marke(t))}</span>` : ''}
+        ${marke(t) && IM_ARTEFAKT ? `<span class="tmarke">${esc(marke(t))}</span>` : ''}
       </span>
     </button>
-    <div class="taktionen">
-      ${t.fotos?.length ? `<button class="btn2 klein" data-act="fotos" data-id="${esc(t.id)}">Foto</button>` : ''}
+    ${IM_ARTEFAKT || bearbeiten ? `<div class="taktionen">
+      ${t.fotos?.length && IM_ARTEFAKT ? `<button class="btn2 klein" data-act="fotos" data-id="${esc(t.id)}">Foto</button>` : ''}
+      ${eigen && IM_ARTEFAKT ? `<button class="btn2 klein" data-act="weitergeben" data-id="${esc(t.id)}">Offline-App</button>` : ''}
       ${eigen ? `<button class="btn2 klein vweg2" data-act="text-weg" data-id="${esc(t.id)}">Entfernen</button>` : ''}
-    </div></li>`;
+    </div>` : ''}</li>`;
 }
 
 function regalHtml() {
@@ -3699,6 +3758,7 @@ function regalHtml() {
 }
 
 function renderBibliothek() {
+  if (!IM_ARTEFAKT) return renderOffline();
   const arbeit = sample ? Werkstatt.inArbeit() : null;
   $('haupt').innerHTML = `<div class="bib">
     <div class="bibkopf"><h2>Deine Texte</h2>
@@ -3709,10 +3769,36 @@ function renderBibliothek() {
         <span class="tunter">${esc(arbeit.stelle || '')}</span>
         <span class="tstand">${arbeit.fertig} von ${arbeit.n} Sätzen analysiert – weitermachen</span></span></button>` : ''}
     ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel, Lektion oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
-    <ul class="regal" id="regal">${regalHtml()}</ul>
-    ${ALLE.length < 2 && !arbeit ? `<p class="leise bibleer">${sample
-      ? 'Fotografiere eine Seite aus deinem Lehrbuch oder einer Lektüre: Claude liest den lateinischen Text, du prüfst ihn, dann übersetzt du Satz für Satz – mit derselben Methode wie im Beispiel.'
+    ${ALLE.length ? `<ul class="regal" id="regal">${regalHtml()}</ul>` : ''}
+    ${IM_ARTEFAKT && ALLE.length - EINGEBAUT.length > 1 ? `<button class="btn2" data-act="weitergeben-alle">Alle ${ALLE.length - EINGEBAUT.length} eigenen Seiten für die Offline-App kopieren</button>` : ''}
+    ${!ALLE.length && !arbeit ? `<p class="leise bibleer">${sample
+      ? 'Fotografiere eine Seite aus deinem Lehrbuch oder einer Lektüre: Claude liest den lateinischen Text, du prüfst ihn, dann übersetzt du Satz für Satz.'
       : 'Neue Seiten per Foto gibt es in der Fassung in claude.ai.'}</p>` : ''}
+  </div>`;
+}
+
+// Web-App (ohne Claude): aufgeräumt – weiter übersetzen, Lektionen, eine neue einfügen
+function renderOffline() {
+  const zuletzt = ALLE.filter(t => stand.zuletzt[t.id]).sort((a, b) => stand.zuletzt[b.id] - stand.zuletzt[a.id])[0];
+  const weiter = zuletzt && fortschritt(zuletzt) < zuletzt.saetze.length ? zuletzt : null;
+  const satzNr = t => Math.min((stand.pos[t.id] ?? 0) + 1, t.saetze.length);
+  $('haupt').innerHTML = `<div class="bib offline">
+    ${weiter ? `<button class="weiter" data-act="oeffne" data-id="${esc(weiter.id)}">
+      <span class="tmarke">Weiter übersetzen</span>
+      <span class="ttitel">${esc(weiter.titel)}</span>
+      <span class="tstand">Satz ${satzNr(weiter)} von ${weiter.saetze.length}</span></button>` : ''}
+    ${ALLE.length ? `<div class="bibkopf"><h2>Deine Lektionen</h2>
+        <button class="btn2" data-act="lektion-einfuegen">+ Einfügen</button></div>
+      ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
+      <ul class="regal" id="regal">${regalHtml()}</ul>
+      <p class="leise klein">Antippen, um zu übersetzen. Neue Lektionen entstehen in <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a>.</p>
+      <button class="btn2 klein bearb" data-act="bearbeiten">${bearbeiten ? 'Fertig' : 'Lektionen entfernen …'}</button>`
+    : `<div class="karte willkommen"><h2>Noch keine Lektion</h2>
+        <ol class="wege"><li>In <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> eine Seite aus einem Foto erstellen.</li>
+          <li>In der Bibliothek dort bei der Seite auf <b>Offline-App</b> tippen, dann auf <b>Kopieren</b>.</li>
+          <li>Hier auf <b>Lektion einfügen</b> tippen und „Einsetzen“ bestätigen.</li></ol>
+        <button class="btn voll" data-act="lektion-einfuegen">Lektion einfügen</button>
+        <p class="leise klein" style="margin-top:12px">Danach läuft alles ohne Netz: übersetzen, nachschlagen, Vokabeln.</p></div>`}
   </div>`;
 }
 
@@ -3817,35 +3903,139 @@ function zeigeUebersicht() {
       <button class="btn rechts" data-act="schliessen">Schließen</button></div>`);
 }
 
-// Nimmt eine Seite (Objekt oder JSON-Text) in die Bibliothek auf. Liefert null bei Erfolg, sonst eine Fehlermeldung (HTML).
-function uebernimm(quelle) {
-  let t = quelle;
-  if (typeof quelle === 'string') {
-    try { t = JSON.parse(quelle.trim()); } catch (_) { return 'Das ist keine vollständige Seite. Bitte den ganzen Text einfügen.'; }
-  }
-  const fehler = Pruefung.pruefeText(t);
-  if (fehler.length) {
-    return 'Nicht übernommen – die Seite hat formale Fehler:<br>' + fehler.slice(0, 6).map(esc).join('<br>') +
-      (fehler.length > 6 ? `<br>… und ${fehler.length - 6} weitere.` : '');
-  }
-  t = klon(t);
-  if (!/^[A-Za-z0-9_.~:@+-]+$/.test(t.id) || ALLE.some(x => x.id === t.id)) t.id = 'seite-' + Date.now().toString(36);
+// Prüft eine Seite und stellt sie in die Bibliothek. Ergebnis: { text } | { schon: text } | { fehler: [...] } | { voll: true }
+function nimmAuf(roh) {
+  const fehler = Pruefung.pruefeText(roh);
+  if (fehler.length) return { fehler };
+  const schon = ALLE.find(x => x.id === roh.id);
+  if (schon) return { schon };
+  const t = klon(roh);
+  if (!/^[A-Za-z0-9_.~:@+-]+$/.test(t.id)) t.id = 'seite-' + Date.now().toString(36) + ALLE.length;
   t.saetze.forEach(s => { s.id = `${t.id}/${s.id}`; });   // Fortschritt je Text getrennt halten
   if (t.auto !== false) t.auto = true;
   t.fotos = Array.isArray(t.fotos) ? t.fotos.filter(f => f && /^[A-Za-z0-9_-]{8,64}$/.test(f.id || '') && /^[A-Za-z0-9_-]{8,64}$/.test(f.thumb || f.id)).slice(0, 4) : [];
   const json = JSON.stringify(t);
   importRoh.push(json);
-  try { Lager.speichereText(t.id, json, importRoh)?.catch?.(() => melde('Speichern im Konto fehlgeschlagen.')); }
-  catch (_) { importRoh.pop(); return 'Der Speicher auf diesem Gerät ist voll. Entferne zuerst eine ältere Seite.'; }
+  const ging = () => melde(Lager.art === 'konto' ? 'Speichern im Konto fehlgeschlagen.' : 'Speichern auf diesem Gerät fehlgeschlagen – ist der Speicher voll?');
+  try { Lager.speichereText(t.id, json, importRoh)?.catch?.(ging); }
+  catch (_) { importRoh.pop(); return { voll: true }; }
   bereite(t); ALLE.push(t);
-  oeffneText(t.id);
-  showInfo('Neu in der Bibliothek: ' + TEXT.titel + ' – ' + SAETZE.length + ' Sätze', 4);
+  return { text: t };
+}
+
+// Nimmt eine Seite oder eine Liste von Seiten (Objekt, Liste oder JSON-Text) in die Bibliothek auf.
+// Liefert null bei Erfolg, sonst eine Fehlermeldung (HTML).
+function uebernimm(quelle) {
+  let roh = quelle;
+  if (typeof quelle === 'string') {
+    try { roh = JSON.parse(quelle.trim()); } catch (_) { return 'Das ist keine vollständige Seite. Bitte den ganzen Text einfügen.'; }
+  }
+  const liste = Array.isArray(roh) ? roh : [roh];
+  if (!liste.length) return 'Darin steht keine Seite.';
+  const neu = [], schon = [], kaputt = [];
+  let voll = false;
+  for (const [k, eine] of liste.entries()) {
+    const e = nimmAuf(eine);
+    if (e.text) neu.push(e.text);
+    else if (e.schon) schon.push(e.schon);
+    else if (e.voll) { voll = true; break; }
+    else kaputt.push(`<b>${esc(eine && typeof eine.titel === 'string' ? eine.titel : 'Seite ' + (k + 1))}</b>: ${e.fehler.slice(0, 6).map(esc).join('<br>')}${e.fehler.length > 6 ? `<br>… und ${e.fehler.length - 6} weitere.` : ''}`);
+  }
+  if (neu.length && Lager.art !== 'konto') navigator.storage?.persist?.().catch(() => {});   // das Gerät soll die Seiten nicht von sich aus räumen
+  const eine = liste.length === 1;
+  if (eine && neu.length) {
+    oeffneText(neu[0].id);
+    showInfo('Neu in der Bibliothek: ' + TEXT.titel + ' – ' + SAETZE.length + ' Sätze', 4);
+    return null;
+  }
+  if (eine && schon.length) {
+    oeffneText(schon[0].id);
+    showInfo('Schon in der Bibliothek: ' + TEXT.titel, 4);
+    return null;
+  }
+  if (eine && kaputt.length) return 'Nicht übernommen – die Seite hat formale Fehler:<br>' + kaputt[0].replace(/^<b>.*?<\/b>: /, '');
+  const bilanz = [neu.length ? `${neu.length} ${neu.length === 1 ? 'Seite' : 'Seiten'} neu in der Bibliothek` : 'Keine neue Seite',
+    schon.length ? `${schon.length} schon vorhanden` : ''].filter(Boolean).join(', ');
+  if (!voll && !kaputt.length) {
+    stand.tab = 'bibliothek'; speichereAlles(); render(); window.scrollTo(0, 0);
+    showInfo(bilanz, 5);
+    return null;
+  }
+  return bilanz + '.' + (voll ? '<br>Der Speicher auf diesem Gerät ist voll. Entferne zuerst eine ältere Seite.' : '') +
+    (kaputt.length ? `<br>Nicht übernommen wegen formaler Fehler:<br>${kaputt.join('<br>')}` : '');
+}
+
+// ───────────────────────────── Weitergabe an die Offline-App: eigene Seiten als Text in die Zwischenablage
+// So, wie jede Fassung der App sie wieder annimmt: ohne Fotos (sie liegen nur im Konto) und ohne den Id-Vorsatz der Sätze.
+function fuerWeitergabe(id) {
+  for (const json of importRoh) {
+    let t = null;
+    try { t = JSON.parse(json); } catch (_) { continue; }
+    if (t.id !== id) continue;
+    delete t.fotos;
+    for (const s of t.saetze) if (typeof s.id === 'string' && s.id.startsWith(t.id + '/')) s.id = s.id.slice(t.id.length + 1);
+    return t;
+  }
   return null;
+}
+
+let weitergabe = '';
+function zeigeWeitergabe(ids) {
+  const seiten = ids.map(fuerWeitergabe).filter(Boolean);
+  if (!seiten.length) return;
+  weitergabe = JSON.stringify(seiten.length === 1 ? seiten[0] : seiten);
+  const was = seiten.length === 1 ? `„${esc(seiten[0].titel)}“` : `${seiten.length} Seiten`;
+  oeffneBlatt(`<h2>Für die Offline-App kopieren</h2>
+    <p>${was}, ${Math.max(1, Math.round(weitergabe.length / 1000)).toLocaleString('de-DE')} kB Text. Übertragen wird der analysierte Text; Fotos und dein Fortschritt bleiben hier.</p>
+    <ol class="wege"><li>Unten auf <b>Kopieren</b> tippen.</li>
+      <li>Die Offline-App vom Home-Bildschirm öffnen. Noch nicht eingerichtet? <a href="${WEBAPP}" target="_blank" rel="noopener">Web-App in Safari öffnen</a>, dort „Teilen → Zum Home-Bildschirm“.</li>
+      <li>Dort auf <b>Lektion einfügen</b> (oder <b>+ Einfügen</b>) tippen und „Einsetzen“ bestätigen.</li></ol>
+    <div class="rueck" id="weiter-meldung" hidden></div>
+    <textarea id="weiter-feld" readonly hidden spellcheck="false"></textarea>
+    <div class="knoepfe" style="margin-top:12px"><button class="btn2" data-act="schliessen">Schließen</button>
+      <button class="btn rechts" data-act="weiter-kopieren">Kopieren</button></div>`);
+}
+
+function kopiereWeitergabe() {
+  const m = $('weiter-meldung'), feld = $('weiter-feld');
+  const sag = text => { m.textContent = text; m.hidden = false; };
+  const fertig = () => sag('Kopiert. Jetzt in der Offline-App einfügen.');
+  const vonHand = () => {
+    feld.value = weitergabe; feld.hidden = false;
+    feld.focus(); feld.select(); feld.setSelectionRange(0, weitergabe.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) {}
+    if (ok) fertig();
+    else sag('Kopieren ging hier nicht von selbst. Der Text unten ist markiert: im Menü über der Markierung „Kopieren“ wählen.');
+  };
+  try { navigator.clipboard.writeText(weitergabe).then(fertig, vonHand); } catch (_) { vonHand(); }
+}
+
+// Web-App: aus der Bibliothek gleich die Zwischenablage lesen; klappt das nicht, die Seite mit dem Feld zeigen
+async function lektionEinfuegen() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (_) {}
+  const fehler = text.trim() ? uebernimm(text) : 'Die Zwischenablage war leer oder ließ sich nicht lesen. Erst in claude.ai auf „Kopieren“ tippen – oder den Text unten von Hand einfügen.';
+  if (!fehler) return;
+  stand.tab = 'neu'; speichere(); render(); window.scrollTo(0, 0);
+  const m = $('import-meldung'); if (m) { m.innerHTML = fehler; m.hidden = false; }
+}
+
+// Offline-App: Seite(n) direkt aus der Zwischenablage holen (das Gerät fragt mit „Einsetzen“ nach)
+async function uebernimmAusAblage() {
+  const m = $('import-meldung');
+  const sag = html => { if (m) { m.innerHTML = html; m.hidden = false; } };
+  let text = '';
+  try { text = await navigator.clipboard.readText(); }
+  catch (_) { return sag('Die Zwischenablage ließ sich nicht lesen. Füge den Text unten von Hand ein.'); }
+  if (!text.trim()) return sag('Die Zwischenablage ist leer. Erst in claude.ai auf „Kopieren“ tippen.');
+  const fehler = uebernimm(text);
+  if (fehler) sag(fehler);
 }
 
 function entferneText(id) {
   const t = ALLE.find(x => x.id === id);
-  if (!t || TEXTE.includes(t)) return;
+  if (!t || EINGEBAUT.includes(t)) return;
   importRoh = importRoh.filter(roh => { try { return JSON.parse(roh).id !== id; } catch (_) { return false; } });
   Lager.loescheText(id, importRoh);
   loescheFotos(t.fotos);
@@ -3853,7 +4043,7 @@ function entferneText(id) {
   ALLE.splice(ALLE.indexOf(t), 1);
   for (const s of t.saetze) for (const feld of ['fort', 'ueb', 'haken', 'alle', 'modus', 'dialog']) delete stand[feld][s.id];
   delete stand.pos[id];
-  if (TEXT === t) { TEXT = null; waehleText(TEXTE[0].id); }
+  if (TEXT === t) { TEXT = null; waehleText(ALLE[0]?.id); }
   neueSitzung(); speichereAlles();
 }
 
@@ -3945,12 +4135,18 @@ document.addEventListener('click', e => {
     case 'text-weg':
       // Zweistufig: erst nachfragen, dann entfernen (confirm() gibt es in Web-Apps nicht zuverlässig)
       if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Wirklich entfernen?'; el.classList.add('warnen'); return; }
-      entferneText(el.dataset.id); return render();
+      entferneText(el.dataset.id); if (!ALLE.length) bearbeiten = false; return render();
     case 'importieren': {
       const fehler = uebernimm($('import-feld').value);
-      if (fehler) { const m = $('import-meldung'); m.innerHTML = fehler; m.hidden = false; }
+      if (fehler) { const m = $('import-meldung'); m.innerHTML = fehler; m.hidden = false; m.scrollIntoView({ block: 'center' }); }
       return;
     }
+    case 'import-ablage': return uebernimmAusAblage();
+    case 'lektion-einfuegen': return lektionEinfuegen();
+    case 'bearbeiten': bearbeiten = !bearbeiten; return render();
+    case 'weitergeben': return zeigeWeitergabe([el.dataset.id]);
+    case 'weitergeben-alle': return zeigeWeitergabe(ALLE.filter(t => !EINGEBAUT.includes(t)).map(t => t.id));
+    case 'weiter-kopieren': return kopiereWeitergabe();
     case 'schliessen': return schliesseBlatt();
     case 'modus': stand.modus[s.id] = el.dataset.m; neueSitzung(); speichere(); return render();
     case 'intro-weg': stand.intro = true; speichere(); return render();
@@ -4068,7 +4264,7 @@ async function starte() {
   for (const roh of texte) {
     try { const t = JSON.parse(roh); if (!Pruefung.pruefeText(t).length) { importRoh.push(roh); ALLE.push(t); bereite(t); } } catch (_) {}
   }
-  if (!stand.text && stand.satz) stand.pos[TEXTE[0].id] = stand.satz;   // Stand aus Version 1.0 übernehmen
+  if (!stand.text && stand.satz && EINGEBAUT.length) stand.pos[EINGEBAUT[0].id] = stand.satz;   // Stand aus Version 1.0 übernehmen
   waehleText(stand.text);
   geladen = true;
 
@@ -4123,7 +4319,7 @@ updateEl.addEventListener('click', () => { if (updateEl.classList.contains('info
 $('update-go').addEventListener('click', () => { speichereAlles(); location.reload(); });
 
 let pruefeGerade = false, gemeldet = null;
-const imArtefakt = !!(window.claude && typeof window.claude.use === 'function');
+const imArtefakt = IM_ARTEFAKT;
 async function checkForUpdate(manual = false) {
   if (imArtefakt) { if (manual) showInfo('Version ' + APP_VERSION + ' – Aktualisierungen kommen in claude.ai von selbst', 4, versionEl); return; }
   if (pruefeGerade) return;

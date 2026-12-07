@@ -106,11 +106,25 @@ const neueSeite = async () => { await seite.click('[data-tab=bibliothek]'); awai
 await seite.goto(url);
 await geladen();
 if (FASSUNG === 'latein') {
-  // Start in der Bibliothek: nur das Beispiel, App-Name im Kopf
+  // Start in der leeren Bibliothek: kein eingebauter Seneca-Text, App-Name im Kopf
   pruefe((await seite.locator('#autor').innerText()) === 'Latein Satz für Satz', 'Latein: App-Name im Kopf fehlt');
-  pruefe(await seite.locator('.regal .tkarte').count() === 1, 'Latein: Bibliothek sollte nur das Beispiel zeigen');
-  pruefe((await seite.locator('.regal .tmarke').innerText()).toLowerCase().includes('beispiel'), 'Latein: Beispiel nicht markiert');
+  pruefe(await seite.locator('.regal .tkarte').count() === 0, 'Latein: Bibliothek sollte leer starten');
+  pruefe((await seite.locator('.bibleer').innerText()).includes('Fotografiere'), 'Latein: Hinweis bei leerer Bibliothek fehlt');
+  await seite.click('[data-tab=text]');
+  pruefe(await seite.locator('.bib').count() === 1, 'Latein: Übersetzen ohne Text sollte die Bibliothek zeigen');
   if (bilder) await seite.screenshot({ path: `${bilder}/l0-bibliothek.png` });
+  // Für den Rest des Rundgangs liegt der Seneca-Text als eigene Seite im Konto, wie nach einer Übernahme
+  const t = JSON.parse(JSON.stringify(ctx.TEXTE[0]));
+  t.id = 'seneca-probe'; t.titel = 'Seneca Probe'; t.auto = true;
+  t.saetze.forEach(s => { s.id = 'seneca-probe/' + s.id; });
+  await seite.evaluate(t => {
+    const d = JSON.parse(sessionStorage.getItem('fakedb') || '{}');
+    d['data/users/u_test/bibliothek/texte/seneca-probe'] = { id: t.id, json: JSON.stringify(t) };
+    sessionStorage.setItem('fakedb', JSON.stringify(d));
+  }, t);
+  await seite.reload(); await geladen();
+  await seite.click('[data-tab=bibliothek]');
+  pruefe(await seite.locator('.regal .tkarte').count() === 1, 'Latein: eigene Seite aus dem Konto fehlt');
   await seite.click('.regal [data-act=oeffne]');
 }
 pruefe((await seite.locator('.mitte').innerText()).includes('von 8'), 'Eingebauter Text nicht aktiv');
@@ -143,7 +157,7 @@ await seite.waitForFunction(() => document.querySelectorAll('.runde').length ===
 pruefe(await seite.locator('.runde .stufe.gut').count() === 1, 'Sokrates: Urteil „stimmt“ fehlt');
 pruefe(await seite.locator('#latein .wort.frage').count() === 0, 'Sokrates: Markierung sollte nach „gut“ verschwinden');
 if (bilder) await seite.screenshot({ path: `${bilder}/s1-sokrates.png`, fullPage: true });
-await seite.waitForFunction(() => { const d = JSON.parse(sessionStorage.getItem('fakedb') || '{}'); const st = Object.entries(d).find(([k]) => k.endsWith('/stand')); return st && st[1].dialog?.s1?.length === 4; }, null, { timeout: 5000 })
+await seite.waitForFunction(() => { const d = JSON.parse(sessionStorage.getItem('fakedb') || '{}'); const st = Object.entries(d).find(([k]) => k.endsWith('/stand')); return st && Object.entries(st[1].dialog || {}).some(([id, r]) => /(^|\/)s1$/.test(id) && r.length === 4); }, null, { timeout: 5000 })
   .catch(() => fehler.push('Sokrates: Gespräch nicht ins Konto geschrieben'));
 await seite.reload();
 await seite.waitForFunction(() => !document.querySelector('.lade') && document.getElementById('haupt').children.length > 0);
@@ -248,13 +262,29 @@ pruefe((await seite.locator('.mitte').innerText()).includes('Satz 2 von 8'), 'Ap
 await neueSeite();
 pruefe(await seite.locator('#ws-s2.zu').count() === 1, 'Werkstatt: nach Übernahme nicht zurückgesetzt');
 
-// Text entfernen (zweistufig) – mit seinen Fotos
+// Weitergabe an die Offline-App: Knopf an der Karte, Kopieren in die Zwischenablage
 await seite.click('[data-tab=bibliothek]');
-await seite.locator('.regal [data-act=text-weg]').click();
-await seite.locator('.regal [data-act=text-weg]').click();
+const neueKarte = () => seite.locator('.regal .tkarte').filter({ has: seite.locator('.ttitel', { hasText: /^De vita beata$/ }) });
+await kontext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
+await neueKarte().locator('[data-act=weitergeben]').click();
+await seite.waitForSelector('.blatt.an [data-act=weiter-kopieren]');
+if (bilder) { await seite.waitForTimeout(400); await seite.screenshot({ path: `${bilder}/n5-weitergabe.png` }); }
+await seite.click('[data-act=weiter-kopieren]');
+await seite.waitForFunction(() => !document.getElementById('weiter-meldung').hidden);
+pruefe((await seite.locator('#weiter-meldung').innerText()).startsWith('Kopiert'), 'Weitergabe: keine Bestätigung');
+const kopie = JSON.parse(await seite.evaluate(() => navigator.clipboard.readText()));
+pruefe(kopie.titel === 'De vita beata' && !('fotos' in kopie) && kopie.saetze.length === 3 && !kopie.saetze.some(s => s.id.includes('/')), 'Weitergabe: Inhalt falsch');
+pruefe(await seite.evaluate(k => Pruefung.pruefeText(k).length === 0, kopie), 'Weitergabe: kopierte Seite besteht die Prüfung nicht');
+await seite.click('.blatt [data-act=schliessen]');
+await seite.waitForTimeout(350);
+if (FASSUNG === 'latein') pruefe(await seite.locator('[data-act=weitergeben-alle]').count() === 1, 'Weitergabe: Knopf für alle Seiten fehlt');
+
+// Text entfernen (zweistufig) – mit seinen Fotos
+await neueKarte().locator('[data-act=text-weg]').click();
+await neueKarte().locator('[data-act=text-weg]').click();
 pruefe(await seite.locator('.regal .tkarte').count() === 1, 'App: Text nicht entfernt');
 pruefe(await seite.evaluate(() => window.__geloescht.length) === 2, 'App: Fotos des Textes nicht gelöscht');
-pruefe(await seite.evaluate(() => !Object.keys(JSON.parse(sessionStorage.getItem('fakedb'))).some(k => k.includes('/texte/'))), 'App: Textdokument nicht aus dem Konto gelöscht');
+pruefe(await seite.evaluate(() => !Object.keys(JSON.parse(sessionStorage.getItem('fakedb'))).some(k => k.includes('/texte/') && !k.endsWith('/seneca-probe'))), 'App: Textdokument nicht aus dem Konto gelöscht');
 
 // Dunkelmodus
 await seite.emulateMedia({ colorScheme: 'dark' });

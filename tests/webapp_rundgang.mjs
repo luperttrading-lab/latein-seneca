@@ -1,0 +1,130 @@
+// Rundgang durch die Web-App (GitHub Pages, ohne Claude) im Handy-Format: leerer Start, Lektionen aus der
+// Zwischenablage, Umzug alter Seiten aus localStorage, „Weiter übersetzen“, Entfernen, Betrieb ohne Netz.
+// Aufruf: node tests/webapp_rundgang.mjs [bildordner]   (startet selbst einen lokalen Server)
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { execSync } from 'node:child_process';
+import vm from 'node:vm';
+
+const pw = await import('playwright').catch(() =>
+  import(join(execSync('npm root -g').toString().trim(), 'playwright', 'index.js')));
+const chromium = pw.chromium || pw.default.chromium;
+
+const wurzel = new URL('..', import.meta.url).pathname;
+const ctx = {};
+vm.runInNewContext(readFileSync(join(wurzel, 'daten.js'), 'utf8') + '\nthis.TEXTE = TEXTE;', ctx);
+const S = JSON.parse(JSON.stringify(ctx.TEXTE[0].saetze));
+// Seiten so, wie „Kopieren“ in claude.ai sie liefert: ohne Fotos, Satz-Ids ohne Vorsatz
+const seite = (id, titel, saetze) => ({ id, autor: 'Test', titel, untertitel: 'Lektion', auto: true, erstellt: '2026-12-07', saetze });
+const lektionA = seite('lektion-a', 'Lektion A', S.slice(0, 3));
+const lektionB = seite('lektion-b', 'Lektion B', S.slice(3, 5));
+const alteSeite = seite('alt-1', 'Alte Seite', S.slice(5, 7));
+
+const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (req, res) => {
+  const pfad = join(wurzel, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
+  try { res.writeHead(200, { 'content-type': TYPEN[extname(pfad)] || 'text/plain' }); res.end(await readFile(pfad)); }
+  catch { res.writeHead(404); res.end(); }
+}).listen(0);
+const url = `http://localhost:${server.address().port}/`;
+
+const fehler = [];
+const pruefe = (bed, text) => { if (!bed) fehler.push(text); };
+const bilder = process.argv[2];
+if (bilder) await mkdir(bilder, { recursive: true });
+const browser = await chromium.launch();
+const kontext = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+await kontext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
+const p = await kontext.newPage();
+p.on('pageerror', e => fehler.push('JS-Fehler: ' + e.message));
+p.on('console', m => { if (m.type() === 'error') fehler.push('Konsole: ' + m.text()); });
+const foto = async name => { if (bilder) await p.screenshot({ path: `${bilder}/${name}.png` }); };
+const geladen = () => p.waitForFunction(() => !document.querySelector('.lade') && document.getElementById('haupt').children.length > 0);
+const karten = () => p.locator('.regal .tkarte');
+const ablage = text => p.evaluate(t => navigator.clipboard.writeText(t), text);
+
+try {
+  // 1) Leerer Start: kein Seneca, Willkommen mit Anleitung, Übersetzen zeigt dasselbe
+  await p.goto(url); await geladen();
+  pruefe((await p.locator('#autor').innerText()) === 'Latein Satz für Satz', 'Kopf: App-Name fehlt');
+  pruefe(await p.locator('.willkommen').count() === 1, 'Leer: Willkommen fehlt');
+  pruefe(!(await p.locator('#haupt').innerText()).includes('De vita beata'), 'Leer: Seneca sollte nicht vorkommen');
+  await foto('w1-leer');
+  await p.click('[data-tab=text]');
+  pruefe(await p.locator('.willkommen').count() === 1, 'Leer: Übersetzen ohne Lektion sollte die Anleitung zeigen');
+
+  // 2) Umzug: eine Seite im alten Speicher (bis Version 3.1) landet in IndexedDB und bleibt sichtbar
+  await p.evaluate(roh => {
+    const t = JSON.parse(roh); t.saetze.forEach(s => { s.id = t.id + '/' + s.id; });
+    localStorage.setItem('seneca.importe', JSON.stringify([JSON.stringify(t)]));
+  }, JSON.stringify(alteSeite));
+  await p.reload(); await geladen();
+  await p.click('[data-tab=bibliothek]');
+  pruefe(await karten().count() === 1, 'Umzug: alte Seite fehlt');
+  pruefe(await p.evaluate(() => localStorage.getItem('seneca.importe')) === null, 'Umzug: alter Speicher nicht geräumt');
+
+  // 3) Zwei Lektionen auf einmal aus der Zwischenablage
+  await ablage(JSON.stringify([lektionA, lektionB]));
+  await p.click('[data-act=lektion-einfuegen]');
+  await p.waitForFunction(() => document.querySelectorAll('.regal .tkarte').length === 3);
+  pruefe((await p.locator('#update-text').innerText()).includes('2 Seiten neu'), 'Einfügen: Meldung fehlt');
+  // dasselbe noch einmal: nichts doppelt
+  await p.click('[data-act=lektion-einfuegen]');
+  await p.waitForFunction(() => document.getElementById('update-text').textContent.includes('schon vorhanden'));
+  pruefe(await karten().count() === 3, 'Einfügen: Lektionen doppelt übernommen');
+  // Kaputtes in der Zwischenablage → Seite mit Feld und Meldung
+  await ablage('Hallo');
+  await p.click('[data-act=lektion-einfuegen]');
+  await p.waitForSelector('#import-meldung:not([hidden])');
+  pruefe((await p.locator('#import-meldung').innerText()).includes('keine vollständige Seite'), 'Einfügen: Meldung bei kaputtem Text fehlt');
+
+  // 4) Übersetzen anfangen, weiterblättern, „Weiter übersetzen“ führt zurück an dieselbe Stelle
+  await p.click('[data-tab=bibliothek]');
+  await karten().filter({ hasText: 'Lektion A' }).locator('[data-act=oeffne]').click();
+  await p.waitForSelector('#latein .wort');
+  pruefe((await p.locator('.mitte').innerText()).includes('Satz 1 von 3'), 'Übersetzen: Lektion A nicht offen');
+  pruefe(await p.locator('.auto').count() === 1, 'Übersetzen: Hinweis „automatisch erstellt“ fehlt');
+  await p.click('[data-act=vor]');
+  await p.click('[data-tab=bibliothek]');
+  const weiter = p.locator('.weiter');
+  pruefe(await weiter.count() === 1 && (await weiter.innerText()).includes('Lektion A') && (await weiter.innerText()).includes('Satz 2 von 3'), 'Weiter übersetzen: Knopf fehlt oder falsch');
+  pruefe(await p.locator('.regal [data-act=fotos], .regal [data-act=weitergeben]').count() === 0, 'Bibliothek: Knöpfe der claude.ai-Fassung sichtbar');
+  await foto('w2-bibliothek');
+  await weiter.click();
+  pruefe((await p.locator('.mitte').innerText()).includes('Satz 2 von 3'), 'Weiter übersetzen: falsche Stelle');
+
+  // 5) Neuladen hält alles; Entfernen wirkt auch nach Neuladen
+  await p.reload(); await geladen();
+  await p.click('[data-tab=bibliothek]');
+  pruefe(await karten().count() === 3, 'Neuladen: Lektionen verloren');
+  pruefe(await p.locator('.regal [data-act=text-weg]').count() === 0, 'Bibliothek: Entfernen sollte erst nach „Lektionen entfernen“ erscheinen');
+  await p.click('[data-act=bearbeiten]');
+  const alt = karten().filter({ hasText: 'Alte Seite' });
+  await alt.locator('[data-act=text-weg]').click();
+  await alt.locator('[data-act=text-weg]').click();
+  pruefe(await karten().count() === 2, 'Entfernen: Karte noch da');
+  // Gelöscht wird im Hintergrund (IndexedDB); erst danach neu laden, sonst bricht das Neuladen den Vorgang ab
+  await p.waitForFunction(() => new Promise(ok => { const a = indexedDB.open('latein-seiten'); a.onsuccess = () => { const q = a.result.transaction('texte').objectStore('texte').count(); q.onsuccess = () => { a.result.close(); ok(q.result === 2); }; }; }));
+  await p.reload(); await geladen();
+  await p.click('[data-tab=bibliothek]');
+  pruefe(await karten().count() === 2, 'Entfernen: Seite nach Neuladen wieder da');
+
+  // 6) Ohne Netz: der Service Worker liefert die App, IndexedDB die Lektionen
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  await p.reload(); await geladen();            // jetzt unter Kontrolle des Service Workers, Dateien im Cache
+  await kontext.setOffline(true);
+  await p.reload(); await geladen();
+  await p.click('[data-tab=bibliothek]');
+  pruefe(await karten().count() === 2, 'Offline: Lektionen fehlen');
+  await karten().filter({ hasText: 'Lektion B' }).locator('[data-act=oeffne]').click();
+  pruefe((await p.locator('.mitte').innerText()).includes('Satz 1 von 2'), 'Offline: Übersetzen geht nicht');
+  await kontext.setOffline(false);
+} catch (e) {
+  fehler.push('ABBRUCH: ' + String(e.message || e).split('\n')[0]);
+  await foto('abbruch').catch(() => {});
+}
+await browser.close(); server.close();
+if (fehler.length) { console.log('FEHLER:\n' + fehler.join('\n')); process.exit(1); }
+console.log('ok: Web-App – leerer Start, Einfügen, Umzug, Weiter übersetzen, Entfernen, offline');

@@ -2,8 +2,9 @@
 // wie GitHub Pages: index.html (Gerüst), style.css, pruefung.js, daten.js, werkstatt.js, app.js.
 // Dazu scan.js (Begradigen von Buchfotos, erzeugt im Repo luperttrading-lab/Latein-satz) – nur in den Artefakten,
 // weil nur sie Fotos annehmen.
-//   artefakt/seneca.html  – „Seneca übersetzen“ (Start: Übersetzen)
-//   artefakt/latein.html  – „Latein Satz für Satz“ (Start: Bibliothek, Seneca als Beispiel)
+//   artefakt/seneca.html  – „Seneca übersetzen“ (Start: Übersetzen, mit dem eingebauten Seneca-Text)
+//   artefakt/latein.html  – „Latein Satz für Satz“ (Start: Bibliothek, nur eigene Seiten)
+// daten.js steckt in beiden: werkstatt.js nimmt einen Seneca-Satz als Formatbeispiel für Claude.
 // Aufruf: node tools/baue_artefakt.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
@@ -12,8 +13,8 @@ const index = lies('index.html');
 const version = index.match(/APP_VERSION = '([^']+)'/)[1];
 
 const FASSUNGEN = [
-  { datei: 'seneca.html', konfig: { name: 'Seneca übersetzen', start: 'text', beispiel: false } },
-  { datei: 'latein.html', konfig: { name: 'Latein Satz für Satz', start: 'bibliothek', beispiel: true } },
+  { datei: 'seneca.html', konfig: { name: 'Seneca übersetzen', start: 'text', beispiel: false, eingebaut: true } },
+  { datei: 'latein.html', konfig: { name: 'Latein Satz für Satz', start: 'bibliothek', beispiel: false, eingebaut: false } },
 ];
 
 // Rumpf aus index.html, ohne die Skript-Verweise – sie werden unten eingebettet

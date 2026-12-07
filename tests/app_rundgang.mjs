@@ -34,6 +34,9 @@ seite.on('console', m => { if (m.type() === 'error') fehler.push('Konsole: ' + m
 if (bilder) await mkdir(bilder, { recursive: true });
 const foto = async name => { if (bilder) await seite.screenshot({ path: `${bilder}/${name}.png`, fullPage: false }); };
 
+// Dieser Rundgang prüft die Übersetzen-Ansicht am eingebauten Seneca-Text (Fassung „Seneca übersetzen“);
+// die Web-App selbst startet leer, siehe tests/webapp_rundgang.mjs.
+await seite.addInitScript(() => { window.APP_KONFIG = { name: 'Seneca übersetzen', start: 'text', eingebaut: true }; });
 await seite.goto(url);
 await seite.waitForSelector('#latein .wort');
 const wort = (form, nr = 1) => seite.locator('#latein .wort', { hasText: new RegExp(`^${form}$`) }).nth(nr - 1);
@@ -132,7 +135,8 @@ pruefe((await seite.locator('.mitte').innerText()).includes('Satz 8'), 'Stand na
 
 // Neue Seite (ohne Claude): Verweis auf claude.ai und Einfügen
 await seite.click('[data-tab=bibliothek]');
-await seite.click('[data-act=neue-seite]');
+await seite.click('[data-act=lektion-einfuegen]');      // Zwischenablage hier nicht lesbar → Seite mit Feld
+await seite.waitForSelector('#import-feld');
 pruefe((await seite.locator('#haupt').innerText()).includes('claude.ai'), 'Neue Seite: Verweis auf claude.ai fehlt');
 await seite.fill('#import-feld', '{"kaputt": true');
 await seite.click('[data-act=importieren]');

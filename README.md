@@ -1,8 +1,9 @@
-# Seneca übersetzen
+# Latein Satz für Satz
 
 Übersetzungshilfe für lateinische Texte – Satz für Satz, nach einer festen Methode:
 Gliedern → Prädikat → Subjekt → Ergänzungen → Bezüge (KNG) → Konstruktionen → Übersetzen.
-Eingebaut: Seneca, *De vita beata* 1,1–2 (von Hand analysiert). Weitere Seiten kommen per Foto dazu.
+Eigene Seiten kommen per Foto dazu (claude.ai). Von Hand analysiert und eingebaut ist Seneca, *De vita beata* 1,1–2 –
+nur in der Fassung „Seneca übersetzen“.
 
 - **Geführt:** Jeder Satz in Lernschritten mit Rückmeldung, Tipp und Lösung. Falsche Antworten werden begründet.
 - **Selbstständig:** Nur die Checkliste – die Methode ohne Stützräder.
@@ -13,21 +14,26 @@ Eingebaut: Seneca, *De vita beata* 1,1–2 (von Hand analysiert). Weitere Seiten
   (auch schräg, gewölbt, im Schatten; das Original bleibt wählbar) → Claude liest den lateinischen Text → du prüfst ihn → Claude
   analysiert Satz für Satz → die Seite liegt in deiner Bibliothek. Solche Seiten sind als
   „automatisch erstellt“ gekennzeichnet: formal geprüft, inhaltlich nicht.
+- **Offline üben (seit 3.2):** In claude.ai an einer Seite „Offline-App“ → „Kopieren“, in der Web-App „Lektion
+  einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
+  Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
 
 ## Drei Fassungen aus denselben Dateien
 
-| | **Latein Satz für Satz** (claude.ai) | Seneca übersetzen (claude.ai) | GitHub Pages |
+| | **Latein Satz für Satz** (claude.ai) | Seneca übersetzen (claude.ai) | Web-App „Latein Satz für Satz“ (GitHub Pages) |
 |---|---|---|---|
 | Link | https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz | https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx | https://luperttrading-lab.github.io/latein-seneca/ |
-| Start | Bibliothek, Seneca als Beispiel | Übersetzen | Übersetzen |
+| Start | Bibliothek, nur eigene Seiten | Übersetzen, mit eingebautem Seneca | „Weiter übersetzen“ und Lektionen, ohne Seneca |
 | Fotos | gespeichert (`assets`), in der Bibliothek als Vorschau, groß ansehbar | ebenso | – |
-| Stand | im Claude-Konto, privat (`db`, `data/users/<id>/`) | ebenso, eigener Speicher | im Browser des Geräts (localStorage) |
-| Neue Seiten | Foto auswählen, aufnehmen oder einfügen; Claude über das eigene Konto | ebenso | nur Einfügen einer fertigen Seite |
+| Stand | im Claude-Konto, privat (`db`, `data/users/<id>/`) | ebenso, eigener Speicher | im Gerät: Fortschritt in localStorage, Seiten in IndexedDB (`latein-seiten`) |
+| Neue Seiten | Foto auswählen, aufnehmen oder einfügen; Claude über das eigene Konto | ebenso | Einfügen fertiger Seiten aus der Zwischenablage (eine oder mehrere) |
 | Offline | nein | nein | ja (Service Worker) |
 
 `node tools/baue_artefakt.mjs` baut beide claude.ai-Fassungen als je ein vollständiges HTML-Dokument
 (`artefakt/latein.html`, `artefakt/seneca.html`) aus `index.html`, `style.css`, `pruefung.js`,
-`daten.js`, `werkstatt.js` und `app.js`; Name und Startansicht setzt `window.APP_KONFIG`.
+`daten.js`, `werkstatt.js` und `app.js`; Name, Startansicht und ob Seneca eingebaut ist (`eingebaut`) setzt
+`window.APP_KONFIG`. Ohne `APP_KONFIG` (GitHub Pages) gilt: „Latein Satz für Satz“, Bibliothek, ohne Seneca.
+`daten.js` steckt trotzdem in allen Fassungen: `werkstatt.js` nimmt einen Seneca-Satz als Formatbeispiel für Claude.
 Fähigkeiten: `sample` (mit Bildern), `db`, `user`, `assets`. Lehrbuchtexte und Fotos liegen nur
 im privaten Konto-Speicher, nie im (öffentlichen) Repo.
 
@@ -53,7 +59,8 @@ Liegt als eigene App im Repo `luperttrading-lab/vokabeln`: https://luperttrading
 
 ```
 node tests/pruefe_daten.mjs          # alle Verweise und Pflichtfelder in daten.js
-node tests/app_rundgang.mjs          # Pages-Fassung: Klick-Rundgang im Handy-Format (Playwright)
+node tests/app_rundgang.mjs          # Übersetzen-Ansicht am eingebauten Seneca (Handy-Format, Playwright)
+node tests/webapp_rundgang.mjs       # Web-App: leerer Start, Einfügen, Umzug aus localStorage, Weiter übersetzen, offline
 node tools/baue_artefakt.mjs && node tests/werkstatt_rundgang.mjs                 # Seneca-Fassung
 FASSUNG=latein node tests/werkstatt_rundgang.mjs                                  # Latein Satz für Satz
 ```

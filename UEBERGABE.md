@@ -1,6 +1,6 @@
 # Übergabe: Übersetzungs-App ↔ Scan-App
 
-Stand 07.12.2026, Version 3.1. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
+Stand 07.12.2026, Version 3.2. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
 Buchfotos) mit der Übersetzungs-App zusammenbringt. Repo: `luperttrading-lab/latein-seneca` (öffentlich).
 
 ## 1. Was es gibt
@@ -9,7 +9,7 @@ Buchfotos) mit der Übersetzungs-App zusammenbringt. Repo: `luperttrading-lab/la
 |---|---|---|
 | **Latein Satz für Satz** | https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz (Slug `65f6ef47-a6ef-4ae4-b461-88070fec3487`) | Hauptapp: Bibliothek, neue Seite per Foto, Übersetzen |
 | Seneca übersetzen | https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx (Slug `6c163df2-f56b-4903-abfa-a2cf5a92c521`) | gleiche App, Start im Seneca-Text |
-| GitHub Pages | https://luperttrading-lab.github.io/latein-seneca/ | offline, ohne Claude, nur Seneca + Einfügen |
+| Web-App „Latein Satz für Satz“ (GitHub Pages) | https://luperttrading-lab.github.io/latein-seneca/ | offline, ohne Claude: eingefügte Lektionen übersetzen; kein Seneca |
 
 Beide claude.ai-Apps entstehen aus denselben Quellen (`node tools/baue_artefakt.mjs` →
 `artefakt/latein.html`, `artefakt/seneca.html`). Fähigkeiten: `sample` mit Bildern, `db`, `user`, `assets`.
@@ -118,3 +118,7 @@ Fotos: Assets, angezeigt über `/_blob/<id>`.
 - iOS-Dateiwähler in der Claude-App: ob „Foto auswählen“ die Mediathek anbietet, ist ungeprüft;
   Einfügen aus der Zwischenablage ist der sichere Weg.
 - Lektion 18 („Darf ein Tempel zerstört werden?“) wartet als erster echter Lehrbuchtext.
+- Weitergabe an die Web-App (seit 3.2): Kopieren aus dem Artefakt (`navigator.clipboard.writeText`, sonst
+  markiertes Feld) und Lesen der Zwischenablage in der installierten Web-App am iPhone ungeprüft; Rückweg ist
+  das Feld zum Einfügen von Hand. Seiten in IndexedDB: löscht Safari die Website-Daten, sind sie weg
+  (`navigator.storage.persist()` wird angefragt).

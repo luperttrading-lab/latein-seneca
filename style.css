@@ -408,3 +408,19 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .ws .datei { display: inline-block; }
 .nurpages { margin-top: 12px; }
 .nurpages a { color: var(--akzent); }
+.wege { margin: 8px 0 12px; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.wege a { color: var(--akzent); }
+#weiter-feld { min-height: 110px; font: 12px ui-monospace, monospace; margin-top: 8px; }
+.bib > .btn2 { align-self: stretch; }
+.offline .weiter { display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: var(--akzent-text);
+  background: var(--akzent); border: 0; border-radius: 16px; padding: 16px 18px; cursor: pointer; }
+.offline .weiter .tmarke { color: inherit; opacity: .85; }
+.offline .weiter .ttitel { font-family: var(--serif); font-size: 22px; font-weight: 600; line-height: 1.25; }
+.offline .weiter .tstand { font-size: 14px; color: inherit; opacity: .9; font-variant-numeric: tabular-nums; }
+.tkarte .tstand, .offline .weiter .tstand { align-self: auto; }   /* sonst greift die Regel der Textliste (Spalte 2, zentriert) */
+.offline .tbild { width: 58px; min-height: 76px; }
+.offline .tkarte .ttitel { font-size: 18px; }
+.offline .bearb { align-self: center; border: 0; color: var(--leise); }
+.offline .klein { font-size: 13px; margin: 0; }
+.offline a, .willkommen a { color: var(--akzent); }
+.willkommen h2 { margin-top: 0; }
