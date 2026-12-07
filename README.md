@@ -17,6 +17,18 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **Formentabellen (seit 3.8):** In der Wortkarte ist die Wörterbuchzeile antippbar („Formen ›“). Es öffnet sich die
+  ganze Deklination (Substantive Sg./Pl., Adjektive und Pronomen m./f./n.) oder Konjugation: oben Knöpfe für die
+  Zeitformen, Aktiv/Passiv-Umschalter, Indikativ und Konjunktiv nebeneinander, dazu Imperativ und „Nominalformen“
+  (Infinitive, Partizipien, Gerundium, Gerundivum; ein Partizip aus dem Satz wird zusätzlich durchdekliniert).
+  Die Form aus dem Satz ist markiert, gleich lautende Formen hell – aber erst, wenn Form & Funktion aufgedeckt sind.
+  Berechnet werden die Tabellen in `formen.js` nach Regeln aus der Wörterbuchzeile, offline und für jede Lektion;
+  unregelmäßige Verben (esse und Komposita, posse, velle/nolle/malle, ferre, ire, fieri) und Pronomen sind fest hinterlegt.
+  Prüfung: `tests/formen_collatinus.py` vergleicht jede Einzelwortform mit dem unabhängigen Lateinprogramm Collatinus
+  (6 498 Formen, 172 Lemmata, alle stimmen; Einrichtung im Kopf der Datei). Bekannte Lücken von Collatinus (ferris,
+  eorundem, aliqua …) stehen dort einzeln mit Begründung. `tests/formen_test.mjs` prüft 58 handgetippte Muster aus der
+  Schulgrammatik und dass jedes flektierte Wort im Seneca-Text seine Form findet. Schwachstelle: 3. Deklination
+  (-um/-ium) folgt einer Regel mit Ausnahmen – das Fenster sagt das dazu.
 - **3.7 – Fehler behoben:** In der leeren Offline-App (noch keine Lektion) taten die Knöpfe der Anleitung nichts, auch
   „Passwort eingeben und Lektionen holen“: Der Klick-Handler las vor der Auswahl der Aktion den aktuellen Satz, den es
   ohne Lektion nicht gibt. `tests/webapp_rundgang.mjs` drückt den Knopf jetzt im leeren Zustand.

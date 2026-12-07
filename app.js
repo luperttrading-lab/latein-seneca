@@ -841,8 +841,8 @@ function renderOffline() {
         <button class="btn2" data-act="lektion-einfuegen">+ Einfügen</button></div>
       ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
       <ul class="regal" id="regal">${regalHtml()}</ul>
-      <p class="leise klein">Antippen, um zu übersetzen. Neue Lektionen entstehen in <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> und kommen beim Öffnen von selbst.</p>
-      <div class="holen"><button class="btn2 klein" data-act="holen">Lektionen holen</button>${holStatus ? `<span class="leise klein" id="hol-status">${esc(holStatus)}</span>` : ''}</div>
+      <p class="leise fklein">Antippen, um zu übersetzen. Neue Lektionen entstehen in <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> und kommen beim Öffnen von selbst.</p>
+      <div class="holen"><button class="btn2 klein" data-act="holen">Lektionen holen</button>${holStatus ? `<span class="leise fklein" id="hol-status">${esc(holStatus)}</span>` : ''}</div>
       <button class="btn2 klein bearb" data-act="bearbeiten">${bearbeiten ? 'Fertig' : 'Lektionen entfernen …'}</button>`
     : `<div class="karte willkommen"><h2>Noch keine Lektion</h2>
         <ol class="wege"><li>In <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> eine Seite aus einem Foto erstellen.</li>
@@ -852,7 +852,7 @@ function renderOffline() {
         <button class="btn voll" data-act="passwort">Passwort eingeben und Lektionen holen</button>
         ${holStatus ? `<p class="rueck" id="hol-status" style="margin-top:10px">${esc(holStatus)}</p>` : ''}
         <button class="btn2 voll" data-act="lektion-einfuegen" style="margin-top:8px">Lektion aus der Zwischenablage einfügen</button>
-        <p class="leise klein" style="margin-top:12px">Danach läuft alles ohne Netz: übersetzen, nachschlagen, Vokabeln.</p></div>`}
+        <p class="leise fklein" style="margin-top:12px">Danach läuft alles ohne Netz: übersetzen, nachschlagen, Vokabeln.</p></div>`}
   </div>`;
 }
 
@@ -930,13 +930,59 @@ function zeigeWort(i) {
   const offen = fort().fertig || sitzung.aufgedeckt.has(s.id + ':' + i);
   oeffneBlatt(`<div class="wkopf"><span class="wform">${esc(wd.t)}</span>
       <button class="stern ${stand.vok[key] ? 'an' : ''}" data-act="stern" data-i="${i}">${stand.vok[key] ? '★ in Vokabeln' : '☆ merken'}</button></div>
-    <div class="wfeld"><div class="wlabel">Wörterbuch</div><div class="wlemma">${esc(wd.l)}</div></div>
+    <div class="wfeld"><div class="wlabel">Wörterbuch</div>${FORMEN.baue(wd.l, wd.f)
+      ? `<button class="wlemma formenknopf" data-act="formen" data-i="${i}">${esc(wd.l)}<span class="formenpfeil">Formen ›</span></button>`
+      : `<div class="wlemma">${esc(wd.l)}</div>`}</div>
     <div class="wfeld"><div class="wlabel">Bedeutung</div><div>${esc(wd.b)}</div></div>
     ${offen ? `<div class="wfeld"><div class="wlabel">Form</div><div class="begriffe">${esc(wd.f)}</div></div>
       <div class="wfeld"><div class="wlabel">Im Satz</div><div class="begriffe"><span class="wrolle r-${wd.rolle}">${ROLLEN[wd.rolle]}</span> ${esc(wd.fn)}</div></div>`
       : `<div class="wfeld"><p class="leise">Form und Funktion erst selbst bestimmen – dann aufdecken.</p>
       <button class="btn2 voll" data-act="aufdecken" data-i="${i}">Form &amp; Funktion aufdecken</button></div>`}
     <button class="btn voll" data-act="schliessen" style="margin-top:6px">Schließen</button>`);
+}
+
+// ───────────────────────────── Formentabellen: Deklination und Konjugation zur Wörterbuchzeile (formen.js)
+let formen = null;   // { e, i, gruppe, genus, offen, treffer }
+function zeigeFormen(i) {
+  const s = satz(), wd = s && s.w[i];
+  const e = wd && FORMEN.baue(wd.l, wd.f);
+  if (!e) return;
+  // Markieren erst, wenn die Form aufgedeckt ist – sonst verrät die Tabelle die Lösung
+  const offen = !!(fort().fertig || sitzung.aufgedeckt.has(s.id + ':' + i));
+  const seite = offen ? FORMEN.markiere(e, wd.t, wd.f) : -1;
+  const start = e.seiten[seite >= 0 ? seite : 0];
+  formen = { e, wd, gruppe: start.gruppe, genus: start.genus, offen, treffer: seite >= 0 };
+  if (!$('blatt').hidden && $('blatt').classList.contains('an')) blattStapel.push($('blatt').innerHTML.replace(/^<div class="griff"><\/div>/, ''));
+  renderFormen();
+}
+function renderFormen() {
+  const { e, wd, offen, treffer } = formen;
+  const gruppen = [...new Set(e.seiten.map(x => x.gruppe))];
+  const genera = e.seiten.filter(x => x.gruppe === formen.gruppe).map(x => x.genus);
+  if (!genera.includes(formen.genus)) formen.genus = genera[0];
+  const seite = e.seiten.find(x => x.gruppe === formen.gruppe && x.genus === formen.genus);
+  const zelle = c => {
+    if (!c) return '<td class="leer">–</td>';
+    const mark = offen && c.mark ? ` class="${c.mark}"` : '';
+    return `<td${mark}>${c.vor ? `<span class="leise">${esc(c.vor)}</span>` : ''}${esc(c.f)}${c.nach ? `<span class="leise">${esc(c.nach)}</span>` : ''}</td>`;
+  };
+  const tabelle = t => `${t.titel ? `<div class="wlabel ftitel">${esc(t.titel)}</div>` : ''}<table class="formtab">
+      <thead><tr><th></th>${t.spalten.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead>
+      <tbody>${t.zeilen.map(z => `<tr><th>${esc(z.l)}</th>${z.z.map(zelle).join('')}</tr>`).join('')}</tbody></table>`;
+  const hatGleich = offen && e.seiten.some(x => x.tabellen.some(t => t.zeilen.some(z => z.z.some(c => c && c.mark === 'gleich'))));
+  const info = !offen ? '<p class="leise fklein">Die Form aus dem Satz wird markiert, sobald du Form &amp; Funktion aufgedeckt hast.</p>'
+    : treffer ? `<p class="leise fklein"><span class="fmuster treffer">${esc(wd.t)}</span> so steht es im Satz${hatGleich ? ' · <span class="fmuster gleich">hell</span> gleich lautende Formen' : ''}</p>`
+      : '<p class="leise fklein">Die Form aus dem Satz steht so nicht in der Tabelle (andere Schreibung oder Sonderform).</p>';
+  oeffneBlatt(`<div class="wlabel">Formen</div><h2 class="btitel">${esc(e.kopf)}</h2>
+    <p class="fart begriffe">${esc(e.art)}</p>
+    ${gruppen.length > 1 ? `<div class="chips fgruppen">${gruppen.map(g => `<button class="chip ${g === formen.gruppe ? 'an' : ''}" data-act="formen-gruppe" data-k="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
+    ${genera.length > 1 ? `<div class="modus fgenus">${genera.map(g => `<button class="${g === formen.genus ? 'an' : ''}" data-act="formen-genus" data-k="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
+    ${info}
+    ${seite.tabellen.map(tabelle).join('')}
+    ${e.hinweis ? `<p class="leise fklein">${esc(e.hinweis)}</p>` : ''}
+    <div class="knoepfe" style="margin-top:12px">
+      ${blattStapel.length ? '<button class="btn2" data-act="blatt-zurueck">← Zurück</button>' : ''}
+      <button class="btn rechts" data-act="schliessen">Schließen</button></div>`, true);
 }
 
 function fortschritt(t) {
@@ -1327,6 +1373,9 @@ document.addEventListener('click', e => {
     case 'weiter-kopieren': return kopiereWeitergabe();
     case 'schliessen': return schliesseBlatt();
     case 'begriff': e.preventDefault(); return zeigeBegriff(el.dataset.b);   // preventDefault: in der Checkliste nicht den Haken setzen
+    case 'formen': return zeigeFormen(Number(el.dataset.i));
+    case 'formen-gruppe': if (formen) { const y = $('blatt').scrollTop; formen.gruppe = el.dataset.k; renderFormen(); $('blatt').scrollTop = y; } return;
+    case 'formen-genus': if (formen) { const y = $('blatt').scrollTop; formen.genus = el.dataset.k; renderFormen(); $('blatt').scrollTop = y; } return;
     case 'begriff-index': return zeigeBegriffIndex();
     case 'blatt-zurueck': { const vorher = blattStapel.pop(); return vorher != null ? oeffneBlatt(vorher, true) : schliesseBlatt(); }
     case 'modus': stand.modus[s.id] = el.dataset.m; neueSitzung(); speichere(); return render();

@@ -49,6 +49,14 @@ pruefe(await seite.locator('.intro').count() === 0, 'Intro-Karte bleibt nach „
 await wort('Vivere').hover(); await seite.mouse.down(); await seite.waitForTimeout(650); await seite.mouse.up();
 await seite.waitForSelector('.blatt.an');
 pruefe((await seite.locator('.blatt').innerText()).includes('leben'), 'Langes Drücken öffnet keine Wortkarte');
+// Formen vor dem Aufdecken: Tabelle ja, Markierung nein (sonst verrät sie die Lösung)
+await seite.click('.blatt [data-act=formen]');
+await seite.waitForSelector('.blatt .formtab');
+pruefe(await seite.locator('.blatt td.treffer, .blatt td.gleich').count() === 0, 'Formen: markiert vor dem Aufdecken');
+pruefe((await seite.locator('.blatt').innerText()).includes('sobald du'), 'Formen: Hinweis aufs Aufdecken fehlt');
+pruefe(await seite.locator('.blatt .chip.an').innerText() === 'Präsens', 'Formen: beginnt nicht im Präsens');
+await seite.click('.blatt [data-act=blatt-zurueck]');
+pruefe((await seite.locator('.blatt').innerText()).includes('leben'), 'Formen: Zurück führt nicht zur Wortkarte');
 await seite.click('.blatt [data-act=schliessen]');
 await seite.waitForTimeout(350);
 pruefe(await seite.locator('#latein .wort.sel').count() === 0, 'Langes Drücken darf nicht auswählen');
@@ -118,6 +126,19 @@ await seite.locator('.blatt .begriffe .begriff').first().click();
 await seite.waitForSelector('.blatt [data-act=blatt-zurueck]');
 await seite.click('.blatt [data-act=blatt-zurueck]');
 pruefe((await seite.locator('.blatt').innerText()).includes('im Dunkeln tappen'), 'Wortkarte: Zurück aus der Erklärung fehlt');
+// Formen nach dem Aufdecken (Satz fertig): Tabelle öffnet bei der Form aus dem Satz und markiert sie
+await seite.click('.blatt [data-act=formen]');
+await seite.waitForSelector('.blatt .formtab');
+pruefe((await seite.locator('.blatt .btitel').innerText()).startsWith('caligare'), 'Formen: Kopf falsch');
+pruefe((await seite.locator('.blatt td.treffer').innerText()) === 'caligant', 'Formen: caligant nicht markiert');
+pruefe((await seite.locator('.blatt .chip.an').innerText()) === 'Präsens', 'Formen: nicht im Präsens geöffnet');
+await foto('06b-formen');
+await seite.click('.blatt [data-act=formen-gruppe][data-k=Perfekt]');
+pruefe((await seite.locator('.blatt .formtab').first().innerText()).includes('caligavisti'), 'Formen: Perfekt fehlt');
+await seite.click('.blatt [data-act=formen-gruppe][data-k=Nominalformen]');
+pruefe((await seite.locator('.blatt').innerText()).includes('caligans'), 'Formen: Partizip fehlt');
+await seite.click('.blatt [data-act=blatt-zurueck]');
+pruefe((await seite.locator('.blatt').innerText()).includes('im Dunkeln tappen'), 'Formen: Zurück zur Wortkarte fehlt');
 await seite.click('.blatt [data-act=schliessen]');
 
 // Alle Sätze: Satzbild freischalten, Lösung jedes Schritts zeigen – darf nirgends werfen

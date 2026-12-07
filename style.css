@@ -442,3 +442,22 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .offlinekarte { margin-top: 14px; }
 .offlinekarte p { margin: 4px 0 10px; font-size: 15px; }
 .offline .holen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+
+/* Formentabellen (Deklination, Konjugation) */
+.formenknopf { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; text-align: left;
+  background: none; border: 0; border-bottom: 1px dashed var(--linie); padding: 2px 0 4px; color: var(--text); cursor: pointer; }
+.formenpfeil { font-family: var(--sans, system-ui); font-size: 14px; font-weight: 600; color: var(--akzent); white-space: nowrap; }
+.fart { color: var(--leise); margin: -4px 0 10px; font-size: 15px; }
+.fgruppen { margin-bottom: 10px; }
+.chip.an { border-color: var(--akzent); color: var(--akzent); font-weight: 700; }
+.fgenus { margin-bottom: 10px; }
+.ftitel { margin: 14px 0 4px; }
+.formtab { width: 100%; border-collapse: collapse; font-family: var(--serif); font-size: 18px; margin-bottom: 6px; }
+.formtab th { font-family: var(--sans, system-ui); font-size: 12px; font-weight: 700; color: var(--leise); text-align: left; padding: 6px 6px 4px 0; white-space: nowrap; }
+.formtab thead th { border-bottom: 1px solid var(--linie); }
+.formtab td { padding: 5px 6px; border-bottom: 1px solid var(--linie); vertical-align: top; }
+.formtab td.leer { color: var(--leise); }
+.formtab td.treffer, .fmuster.treffer { background: color-mix(in srgb, var(--akzent) 22%, transparent); border-radius: 6px; font-weight: 700; }
+.formtab td.gleich, .fmuster.gleich { background: color-mix(in srgb, var(--akzent) 9%, transparent); border-radius: 6px; }
+.fmuster { padding: 1px 5px; font-family: var(--serif); }
+.fklein { font-size: 14px; margin: 6px 0; }

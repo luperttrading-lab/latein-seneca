@@ -25,7 +25,7 @@ const FASSUNGEN = [
 // Rumpf aus index.html, ohne die Skript-Verweise – sie werden unten eingebettet
 const rumpf = index.match(/<body>([\s\S]*)<\/body>/)[1].replace(/\s*<script src="[^"]+"><\/script>/g, '').trim();
 const bette = liste => liste.map(lies).join('\n').replace(/<\/script/gi, '<\\/script');
-const skripte = bette(['pruefung.js', 'daten.js', 'begriffe.js', 'scan.js', 'werkstatt.js', 'app.js']);
+const skripte = bette(['pruefung.js', 'daten.js', 'begriffe.js', 'formen.js', 'scan.js', 'werkstatt.js', 'app.js']);
 const stil = lies('style.css');
 
 mkdirSync(new URL('../artefakt/', import.meta.url), { recursive: true });
@@ -70,7 +70,7 @@ ${skripte}
     '<span class="autor" id="autor">Latein Satz für Satz</span> <span class="schrift" id="schrift"></span>');
   // Skripte einbetten; scan.js nicht – ohne Claude nimmt die Offline-App keine Fotos an
   const quellen = [...html.matchAll(/<script src="([a-z]+\.js)"><\/script>/g)].map(m => m[1]);
-  if (quellen.join() !== 'pruefung.js,daten.js,begriffe.js,werkstatt.js,app.js') throw new Error('index.html: Skripte unerwartet: ' + quellen);
+  if (quellen.join() !== 'pruefung.js,daten.js,begriffe.js,formen.js,werkstatt.js,app.js') throw new Error('index.html: Skripte unerwartet: ' + quellen);
   html = html.replace(/\s*<script src="[^"]+"><\/script>/g, '');
   html = ersetze(html, '</body>', `<script>\n${bette(quellen)}\n</script>\n</body>`);
   html = ersetze(html, '<!doctype html>\n', '<!doctype html>\n<!-- Erzeugt von tools/baue_artefakt.mjs im Repo luperttrading-lab/latein-seneca – nicht von Hand ändern. -->\n');
