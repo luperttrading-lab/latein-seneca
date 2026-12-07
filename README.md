@@ -9,7 +9,8 @@ Eingebaut: Seneca, *De vita beata* 1,1–2 (von Hand analysiert). Weitere Seiten
 - **Wort antippen:** Wörterbuchform und Bedeutung; Form und Funktion erst auf Wunsch.
 - **Vokabeln:** Jedes nachgeschlagene Wort landet in einer Liste mit Abfrage.
 - **Satzbild:** Haupt- und Gliedsätze eingerückt (Einrückmethode).
-- **Neue Seite:** Foto einer Buchseite → Claude liest den lateinischen Text → du prüfst ihn → Claude
+- **Neue Seite:** Foto einer Buchseite → die Seite wird auf dem Gerät begradigt und gleichmäßig ausgeleuchtet
+  (auch schräg, gewölbt, im Schatten; das Original bleibt wählbar) → Claude liest den lateinischen Text → du prüfst ihn → Claude
   analysiert Satz für Satz → die Seite liegt in deiner Bibliothek. Solche Seiten sind als
   „automatisch erstellt“ gekennzeichnet: formal geprüft, inhaltlich nicht.
 
@@ -40,7 +41,8 @@ Liegt als eigene App im Repo `luperttrading-lab/vokabeln`: https://luperttrading
 |---|---|
 | `daten.js` | eingebauter Text: Wortanalysen, Teilsätze, Lernschritte, Übersetzungen |
 | `pruefung.js` | formale Prüfung der Satzdaten – gemeinsam für App, Werkstatt, Tests |
-| `werkstatt.js` | Neue Seite per Foto: Erkennen, Prüfen, Analyse, Übernahme |
+| `werkstatt.js` | Neue Seite per Foto: Begradigen, Erkennen, Prüfen, Analyse, Übernahme |
+| `scan.js` | Begradigt und beleuchtet Buchfotos gleichmäßig (`Scan.begradige`). **Erzeugte Datei** aus dem Repo `luperttrading-lab/Latein-satz` (`node tools/baue_scan.mjs` dort), hier nur kopiert – nicht von Hand ändern. Nur in den Artefakten eingebunden. |
 | `app.js` | Logik, Darstellung, Speicher (Konto oder Gerät) |
 | `style.css` | Gestaltung, hell und dunkel |
 | `sw.js` | Service Worker „Netz zuerst“ (nur Pages), damit Updates ankommen |

@@ -8,6 +8,8 @@ window.Werkstatt = (() => {
 
   let api = null;            // { sample, grenzen, laden, speichern, uebernehmen, melde, esc, $ }
   let st = leer(), fotos = [], vorschau = [], analyseLaeuft = false;
+  // Begradigen (scan.js): originale = die gewählten Fotos, gerade = dieselben begradigt (leer, wenn es nicht ging)
+  let originale = [], gerade = [], begradigeLauf = 0, begradigeLaeuft = false;
   const laufend = new Set();  // AbortController der laufenden Aufrufe
 
   function leer() { return { autor: '', werk: '', stelle: '', unsicher: [], einheiten: [], fotos: [], phase: 1 }; }
@@ -237,14 +239,15 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
 
     <section class="schritt" id="ws-s1">
       <h3><span class="nr">1</span>Foto der Buchseite</h3>
-      <p class="leise">Gerade von oben, gut ausgeleuchtet, die ganze Seite im Bild. Bis zu zwei Seiten auf einmal. Übernommen wird nur der lateinische Text.</p>
+      <p class="leise">Die ganze Seite im Bild, möglichst scharf. Schräge, gewölbte und ungleich beleuchtete Seiten werden begradigt. Bis zu zwei Seiten auf einmal. Übernommen wird nur der lateinische Text.</p>
       ${foto ? `<div class="fotowahl">
         <label class="btn datei">Foto auswählen<input type="file" id="ws-foto" class="unsichtbar" accept="image/*" multiple></label>
         <label class="btn2 datei">Foto aufnehmen<input type="file" id="ws-kamera" class="unsichtbar" accept="image/*" capture="environment"></label>
       </div>
       <div class="einfuegen" id="ws-einfuegen" contenteditable="true" role="textbox" aria-label="Foto hier einfügen" spellcheck="false">
         <b>Oder einfügen:</b> Foto in der Fotos-App über „Teilen → Kopieren“ kopieren, dann hier lange drücken → „Einsetzen“.</div>
-      <div class="vorschau" id="ws-vorschau"></div>` : ''}
+      <div class="vorschau" id="ws-vorschau"></div>
+      <div class="knoepfe"><button class="btn2 klein" data-w="foto-original" id="ws-original" type="button" hidden>Original verwenden</button></div>` : ''}
       <details ${foto ? '' : 'open'}><summary class="leise">${foto ? 'Ohne Foto: lateinischen Text einfügen' : 'Lateinischen Text einfügen'}</summary>
         <textarea id="ws-rohtext" class="latein" rows="5" placeholder="Vivere, Gallio frater, omnes beate volunt …"></textarea></details>
       <div class="knoepfe"><button class="btn" data-w="erkennen" id="ws-erkennen" disabled>Text erkennen</button><span class="leise" id="ws-s1-status"></span></div>
@@ -331,7 +334,9 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     if (st.phase >= 2) zeigeEinheiten();
     if (st.phase >= 3) zeigeListe();
     zeigeErgebnis();
-    $('ws-erkennen').disabled = !fotos.length && !($('ws-rohtext')?.value || '').trim();
+    $('ws-erkennen').disabled = begradigeLaeuft || (!fotos.length && !($('ws-rohtext')?.value || '').trim());
+    const w = $('ws-original');
+    if (w) { w.hidden = !gerade.length || begradigeLaeuft; w.textContent = fotos === originale ? 'Begradigtes Foto verwenden' : 'Original verwenden'; }
   }
 
   function zeigeVorschau() {
@@ -343,14 +348,37 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     for (const url of quellen) { const img = document.createElement('img'); img.alt = 'Vorschau der Buchseite'; img.src = url; v.append(img); }
   }
 
-  function nimmFotos(dateien) {
-    const bilder = [...dateien].filter(f => f && /^image\//.test(f.type || 'image/'));
-    if (!bilder.length) return status('ws-s1-status', 'Das war kein Bild. Bitte ein Foto wählen oder einfügen.');
-    fotos = bilder.slice(0, 2);
+  function setzeFotos(liste) {
+    fotos = liste;
     vorschau.forEach(u => URL.revokeObjectURL(u));
     vorschau = fotos.map(f => URL.createObjectURL(f));
-    status('ws-s1-status', fotos.length === 1 ? 'Foto bereit.' : '2 Fotos bereit.');
     zeigeVorschau(); zeige();
+  }
+  function vergissFotos() { begradigeLauf++; begradigeLaeuft = false; originale = []; gerade = []; fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = []; }
+
+  // Jedes Foto wird begradigt und gleichmäßig ausgeleuchtet (Scan.begradige aus scan.js), bevor Claude es liest.
+  // Geht das nicht (zu wenig Text, kein Scanner, Zeitlimit), bleibt das Foto, wie es ist.
+  async function nimmFotos(dateien) {
+    const bilder = [...dateien].filter(f => f && /^image\//.test(f.type || 'image/'));
+    if (!bilder.length) return status('ws-s1-status', 'Das war kein Bild. Bitte ein Foto wählen oder einfügen.');
+    const lauf = ++begradigeLauf, n = Math.min(2, bilder.length), bereit = n === 1 ? 'Foto bereit' : '2 Fotos bereit';
+    originale = bilder.slice(0, 2); gerade = [];
+    const scan = window.Scan;
+    begradigeLaeuft = !!scan;
+    setzeFotos(originale);
+    if (!scan) return status('ws-s1-status', bereit + '.');
+    const neu = []; let gelungen = 0;
+    for (let k = 0; k < n; k++) {
+      status('ws-s1-status', n === 1 ? 'Seite wird begradigt …' : `Seite ${k + 1} von ${n} wird begradigt …`);
+      let blob = null;
+      try { blob = await scan.begradige(originale[k]); } catch (e) { /* Foto bleibt unverändert */ }
+      if (lauf !== begradigeLauf) return;            // inzwischen wurde ein anderes Foto gewählt
+      neu.push(blob || originale[k]); if (blob) gelungen++;
+    }
+    begradigeLaeuft = false;
+    gerade = gelungen ? neu : [];
+    setzeFotos(gelungen ? neu : originale);
+    status('ws-s1-status', gelungen === n ? `${bereit}, ${n === 1 ? 'Seite' : 'Seiten'} begradigt.` : gelungen ? `${bereit}, eine Seite begradigt.` : `${bereit}. Begradigen ging nicht, das Foto bleibt unverändert.`);
   }
 
   function render(el) {
@@ -375,9 +403,13 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
         st = leer(); sichere();                    // erst leeren, damit die Bibliothek die Seite nicht mehr „in Arbeit“ zeigt
         const fehler = api.uebernehmen(t);
         if (fehler) { st = vorher; sichere(); return status('ws-s4-status', fehler); }
-        fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = [];
+        vergissFotos();
         return;
       }
+      case 'foto-original':
+        if (!gerade.length || begradigeLaeuft) return;
+        setzeFotos(fotos === originale ? gerade : originale);
+        return status('ws-s1-status', fotos === originale ? 'Original wird verwendet.' : 'Begradigtes Foto wird verwendet.');
       case 'foto-zeigen': return api.zeigeFotos(st.fotos, st.werk || 'Neue Seite');
       case 'neu':
         if (el.dataset.sicher !== '1') {
@@ -385,7 +417,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
           return status('ws-neu-status', 'Erneut tippen zum Bestätigen.');
         }
         api.loescheFotos(st.fotos);
-        st = leer(); fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = [];
+        st = leer(); vergissFotos();
         sichere(); render(el.closest('.ws').parentElement); return window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });

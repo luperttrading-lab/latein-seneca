@@ -161,9 +161,30 @@ await seite.evaluate(async () => {
   const dt = new DataTransfer(); dt.items.add(new File([blob], 'kopie.png', { type: 'image/png' }));
   document.getElementById('ws-einfuegen').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
 });
+const fertig = () => seite.waitForFunction(() => /begradigt\.|unverändert\./.test(document.getElementById('ws-s1-status').textContent), null, { timeout: 60000 }).catch(() => fehler.push('Begradigen: wird nicht fertig'));
+await fertig();
 pruefe((await seite.locator('#ws-s1-status').innerText()).includes('Foto bereit'), 'Einfügen: eingefügtes Foto nicht angenommen');
 pruefe(await seite.locator('#ws-vorschau img').count() === 1, 'Einfügen: Vorschau fehlt');
+pruefe(await seite.locator('#ws-original').isHidden(), 'Begradigen: Umschalter ohne begradigtes Foto sichtbar');
+// Begradigen: eine schräg fotografierte, gewölbte Probeseite (selbst gesetzt, sinnfreier Text) kommt gerade heraus,
+// gerechnet im Worker; das Original bleibt wählbar
+await seite.setInputFiles('#ws-foto', join(wurzel, 'tests/buchseite-probe.jpg'));
+pruefe(await seite.locator('#ws-erkennen').isDisabled(), 'Begradigen: „Text erkennen“ sollte währenddessen gesperrt sein');
+await fertig();
+pruefe((await seite.locator('#ws-s1-status').innerText()).includes('Seite begradigt'), 'Begradigen: Probeseite nicht begradigt');
+pruefe(await seite.evaluate(() => Scan.letzte && Scan.letzte.diag.zeilen >= 25 && Scan.letzte.imWorker), 'Begradigen: zu wenig Zeilen oder nicht im Worker');
+const breiten = async () => seite.evaluate(() => new Promise(r => { const i = document.querySelector('#ws-vorschau img'); const f = () => r(i.naturalWidth + '×' + i.naturalHeight); i.complete && i.naturalWidth ? f() : (i.onload = f); }));
+const geradeGroesse = await breiten();
+pruefe(geradeGroesse !== '1512×2016', 'Begradigen: Vorschau zeigt noch das Original');
+await seite.click('#ws-original');
+pruefe(await breiten() === '1512×2016', 'Begradigen: „Original verwenden“ wechselt nicht');
+await seite.click('#ws-original');
+pruefe(await breiten() === geradeGroesse, 'Begradigen: zurück zum begradigten Foto geht nicht');
+if (bilder) await seite.screenshot({ path: `${bilder}/n0-begradigt.png` });
+// ein Bild ohne Text lässt sich nicht begradigen und bleibt unverändert
 await seite.setInputFiles('#ws-foto', join(wurzel, 'icon-512.png'));
+await fertig();
+pruefe((await seite.locator('#ws-s1-status').innerText()).includes('unverändert'), 'Begradigen: Bild ohne Text sollte unverändert bleiben');
 await seite.click('#ws-erkennen');
 await seite.waitForSelector('#ws-einheiten .einheit');
 pruefe(await seite.locator('#ws-einheiten .einheit').count() === 3, 'Werkstatt: 3 Einheiten erwartet');

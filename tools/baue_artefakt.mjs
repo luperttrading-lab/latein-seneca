@@ -1,5 +1,7 @@
 // Baut die claude.ai-Fassungen (Artefakte) als je ein vollständiges HTML-Dokument aus denselben Quellen
 // wie GitHub Pages: index.html (Gerüst), style.css, pruefung.js, daten.js, werkstatt.js, app.js.
+// Dazu scan.js (Begradigen von Buchfotos, erzeugt im Repo luperttrading-lab/Latein-satz) – nur in den Artefakten,
+// weil nur sie Fotos annehmen.
 //   artefakt/seneca.html  – „Seneca übersetzen“ (Start: Übersetzen)
 //   artefakt/latein.html  – „Latein Satz für Satz“ (Start: Bibliothek, Seneca als Beispiel)
 // Aufruf: node tools/baue_artefakt.mjs
@@ -16,7 +18,7 @@ const FASSUNGEN = [
 
 // Rumpf aus index.html, ohne die Skript-Verweise – sie werden unten eingebettet
 const rumpf = index.match(/<body>([\s\S]*)<\/body>/)[1].replace(/\s*<script src="[^"]+"><\/script>/g, '').trim();
-const skripte = ['pruefung.js', 'daten.js', 'werkstatt.js', 'app.js'].map(lies).join('\n').replace(/<\/script/gi, '<\\/script');
+const skripte = ['pruefung.js', 'daten.js', 'scan.js', 'werkstatt.js', 'app.js'].map(lies).join('\n').replace(/<\/script/gi, '<\\/script');
 const stil = lies('style.css');
 
 mkdirSync(new URL('../artefakt/', import.meta.url), { recursive: true });

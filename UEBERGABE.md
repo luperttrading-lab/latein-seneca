@@ -1,6 +1,6 @@
 # Übergabe: Übersetzungs-App ↔ Scan-App
 
-Stand 07.12.2026, Version 3.0. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
+Stand 07.12.2026, Version 3.1. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
 Buchfotos) mit der Übersetzungs-App zusammenbringt. Repo: `luperttrading-lab/latein-seneca` (öffentlich).
 
 ## 1. Was es gibt
@@ -25,7 +25,25 @@ Beide claude.ai-Apps entstehen aus denselben Quellen (`node tools/baue_artefakt.
 Daraus folgt die Empfehlung: **den Scanner in „Latein Satz für Satz“ einbauen**, nicht die
 Übersetzung in die Scan-App.
 
-## 3. Wo der Scanner andocken soll
+## 3. Scanner: eingebaut seit Version 3.1 (07.12.2026)
+
+`scan.js` (aus `luperttrading-lab/Latein-satz`, dort `tools/baue_scan.mjs`; Hauptzweig) stellt
+`Scan.begradige(datei)` bereit: File oder Blob rein, JPEG-Blob der begradigten Seite raus, Rechnung im Web Worker
+über eine `blob:`-Adresse, Brennweite aus den Fotodaten, wirft bei zu wenig Text. `werkstatt.js` schickt in
+`nimmFotos()` jedes gewählte, aufgenommene oder eingefügte Bild hindurch; „Text erkennen“ ist währenddessen
+gesperrt (in Chromium am Rechner etwa 3 s je Foto, am iPhone noch nicht gemessen). Geht es nicht, bleibt das Foto
+unverändert. Der Knopf „Original verwenden“ schaltet zwischen begradigtem Foto und Original um.
+`tools/baue_artefakt.mjs` bettet `scan.js` vor `werkstatt.js` ein; GitHub Pages lädt es nicht, weil dort keine
+Fotos angenommen werden. Test: `tests/werkstatt_rundgang.mjs` mit `tests/buchseite-probe.jpg` (selbst gesetzte
+Seite mit sinnfreiem Text, künstlich verbogen).
+
+Kern ändern: im Repo `Latein-satz` ändern, dort `npm test` und `npm run scan`, dann `scan.js` hierher kopieren,
+`APP_VERSION` hochzählen, bauen, testen, beide Artefakte veröffentlichen. Messwerte, Grenzen und offene Punkte des
+Kerns stehen in der README von `Latein-satz`. Bekannt: Bei eingefügten Bildern fehlen die Fotodaten, das
+Seitenverhältnis ist dann bis 2 % ungenau; die Höhe außerhalb großer Textblöcke bis etwa 4 %. Für die
+Texterkennung ist beides unerheblich.
+
+### Ursprünglicher Plan (zur Einordnung)
 
 Der Rechenkern existiert (Repo `luperttrading-lab/Latein-satz`, Zweig `claude/sleepy-cannon-fde25u`,
 noch nicht auf `main`): `entzerre(bild, { brennweite })` aus `kern/entzerren.js`, `bild = {w, h, data}`
@@ -93,6 +111,8 @@ Fotos: Assets, angezeigt über `/_blob/<id>`.
 
 ## 6. Offen
 
+- Begradigen am iPhone ungeprüft: Rechenzeit, Speicher bei großen Fotos, Worker in der Claude-App. Probe ohne
+  Claude: https://luperttrading-lab.github.io/Latein-satz/zeit.html
 - Der echte Weg mit Claude (Texterkennung, Analyse, sokratische Prüfung) ist am iPhone noch nicht
   erprobt; die Tests bauen Claude nach.
 - iOS-Dateiwähler in der Claude-App: ob „Foto auswählen“ die Mediathek anbietet, ist ungeprüft;
