@@ -1,7 +1,7 @@
 {
-  "name": "Latein Satz für Satz",
-  "short_name": "Latein",
-  "description": "Latein übersetzen, Satz für Satz mit Methode – eigene Lektionen offline, Seneca als Beispiel.",
+  "name": "Seneca übersetzen",
+  "short_name": "Seneca",
+  "description": "Übersetzungshilfe für Seneca, De vita beata – Satz für Satz mit Methode.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

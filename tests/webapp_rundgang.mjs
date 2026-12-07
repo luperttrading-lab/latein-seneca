@@ -1,4 +1,4 @@
-// Rundgang durch die Web-App (GitHub Pages, ohne Claude) im Handy-Format: leerer Start, Lektionen aus der
+// Rundgang durch die Offline-App „Latein Satz für Satz“ (GitHub Pages, Ordner latein/, ohne Claude) im Handy-Format: leerer Start, Lektionen aus der
 // Zwischenablage, Umzug alter Seiten aus localStorage, „Weiter übersetzen“, Entfernen, Betrieb ohne Netz.
 // Aufruf: node tests/webapp_rundgang.mjs [bildordner]   (startet selbst einen lokalen Server)
 import { createServer } from 'node:http';
@@ -28,7 +28,8 @@ const server = createServer(async (req, res) => {
   try { res.writeHead(200, { 'content-type': TYPEN[extname(pfad)] || 'text/plain' }); res.end(await readFile(pfad)); }
   catch { res.writeHead(404); res.end(); }
 }).listen(0);
-const url = `http://localhost:${server.address().port}/`;
+const wurzelUrl = `http://localhost:${server.address().port}/`;
+const url = wurzelUrl + 'latein/';
 
 const fehler = [];
 const pruefe = (bed, text) => { if (!bed) fehler.push(text); };
@@ -36,7 +37,7 @@ const bilder = process.argv[2];
 if (bilder) await mkdir(bilder, { recursive: true });
 const browser = await chromium.launch();
 const kontext = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await kontext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
+await kontext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: wurzelUrl.slice(0, -1) });
 const p = await kontext.newPage();
 p.on('pageerror', e => fehler.push('JS-Fehler: ' + e.message));
 p.on('console', m => { if (m.type() === 'error') fehler.push('Konsole: ' + m.text()); });
@@ -46,6 +47,10 @@ const karten = () => p.locator('.regal .tkarte');
 const ablage = text => p.evaluate(t => navigator.clipboard.writeText(t), text);
 
 try {
+  // 0) Die Seneca-Web-App unter derselben Adresse hat schon eine eigene Seite – die darf hier nicht auftauchen
+  await p.goto(wurzelUrl); await p.waitForSelector('#latein .wort');
+  pruefe((await p.locator('#schrift').innerText()) === 'De vita beata', 'Seneca-Web-App: startet nicht mit Seneca');
+  await p.evaluate(roh => localStorage.setItem('seneca.importe', JSON.stringify([roh])), JSON.stringify(seite('seneca-eigen', 'Nur Seneca', S.slice(0, 1))));
   // 1) Leerer Start: kein Seneca, Willkommen mit Anleitung, Übersetzen zeigt dasselbe
   await p.goto(url); await geladen();
   pruefe((await p.locator('#autor').innerText()) === 'Latein Satz für Satz', 'Kopf: App-Name fehlt');
@@ -58,12 +63,12 @@ try {
   // 2) Umzug: eine Seite im alten Speicher (bis Version 3.1) landet in IndexedDB und bleibt sichtbar
   await p.evaluate(roh => {
     const t = JSON.parse(roh); t.saetze.forEach(s => { s.id = t.id + '/' + s.id; });
-    localStorage.setItem('seneca.importe', JSON.stringify([JSON.stringify(t)]));
+    localStorage.setItem('latein.importe', JSON.stringify([JSON.stringify(t)]));
   }, JSON.stringify(alteSeite));
   await p.reload(); await geladen();
   await p.click('[data-tab=bibliothek]');
   pruefe(await karten().count() === 1, 'Umzug: alte Seite fehlt');
-  pruefe(await p.evaluate(() => localStorage.getItem('seneca.importe')) === null, 'Umzug: alter Speicher nicht geräumt');
+  pruefe(await p.evaluate(() => localStorage.getItem('latein.importe')) === null, 'Umzug: alter Speicher nicht geräumt');
 
   // 3) Zwei Lektionen auf einmal aus der Zwischenablage
   await ablage(JSON.stringify([lektionA, lektionB]));
@@ -121,6 +126,12 @@ try {
   await karten().filter({ hasText: 'Lektion B' }).locator('[data-act=oeffne]').click();
   pruefe((await p.locator('.mitte').innerText()).includes('Satz 1 von 2'), 'Offline: Übersetzen geht nicht');
   await kontext.setOffline(false);
+
+  // 7) Die Seneca-Web-App sieht nur ihre eigene Seite, nichts von den Lektionen
+  await p.goto(wurzelUrl); await p.waitForSelector('#latein .wort');
+  await p.click('[data-tab=bibliothek]');
+  const titel = await p.locator('.regal .ttitel').allInnerTexts();
+  pruefe(titel.length === 2 && titel.includes('Nur Seneca') && titel.includes('De vita beata'), 'Seneca-Web-App: falsche Bibliothek: ' + titel.join(', '));
 } catch (e) {
   fehler.push('ABBRUCH: ' + String(e.message || e).split('\n')[0]);
   await foto('abbruch').catch(() => {});

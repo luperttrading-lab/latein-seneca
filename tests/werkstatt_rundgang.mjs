@@ -265,6 +265,7 @@ pruefe(await seite.locator('#ws-s2.zu').count() === 1, 'Werkstatt: nach Übernah
 // Weitergabe an die Offline-App: Knopf an der Karte, Kopieren in die Zwischenablage
 await seite.click('[data-tab=bibliothek]');
 const neueKarte = () => seite.locator('.regal .tkarte').filter({ has: seite.locator('.ttitel', { hasText: /^De vita beata$/ }) });
+if (FASSUNG === 'latein') {
 await kontext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
 await neueKarte().locator('[data-act=weitergeben]').click();
 await seite.waitForSelector('.blatt.an [data-act=weiter-kopieren]');
@@ -277,7 +278,8 @@ pruefe(kopie.titel === 'De vita beata' && !('fotos' in kopie) && kopie.saetze.le
 pruefe(await seite.evaluate(k => Pruefung.pruefeText(k).length === 0, kopie), 'Weitergabe: kopierte Seite besteht die Prüfung nicht');
 await seite.click('.blatt [data-act=schliessen]');
 await seite.waitForTimeout(350);
-if (FASSUNG === 'latein') pruefe(await seite.locator('[data-act=weitergeben-alle]').count() === 1, 'Weitergabe: Knopf für alle Seiten fehlt');
+pruefe(await seite.locator('[data-act=weitergeben-alle]').count() === 1, 'Weitergabe: Knopf für alle Seiten fehlt');
+} else pruefe(await seite.locator('[data-act=weitergeben]').count() === 0, 'Seneca: Knopf „Offline-App“ sollte fehlen');
 
 // Text entfernen (zweistufig) – mit seinen Fotos
 await neueKarte().locator('[data-act=text-weg]').click();

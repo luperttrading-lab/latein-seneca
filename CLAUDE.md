@@ -6,7 +6,8 @@
   Zeile vor der Kostenzeile (die Kostenzeile bleibt ganz unten).
   - Latein Satz für Satz (Hauptapp): https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz
   - Seneca übersetzen: https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx
-  - Web-App Latein Satz für Satz (GitHub Pages, offline): https://luperttrading-lab.github.io/latein-seneca/
+  - GitHub Pages (Seneca, offline): https://luperttrading-lab.github.io/latein-seneca/
+  - Offline-App Latein Satz für Satz (GitHub Pages): https://luperttrading-lab.github.io/latein-seneca/latein/
 
 ## Veröffentlichen
 

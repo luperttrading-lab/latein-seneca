@@ -3,13 +3,18 @@
    Läuft an zwei Orten: als Artefakt in claude.ai (Stand im Konto, neue Seiten per Foto über werkstatt.js)
    und als Web-App auf GitHub Pages (Stand im Gerät, neue Seiten nur per Einfügen). */
 
-// Die Fassung in claude.ai (Fotos, Analyse) und die Web-App (offline) – sie verweisen aufeinander
-const ARTEFAKT = 'https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz';
-const WEBAPP = 'https://luperttrading-lab.github.io/latein-seneca/';
+// Fassung – setzt tools/baue_artefakt.mjs über window.APP_KONFIG; ohne sie gilt die Seneca-Web-App (GitHub Pages):
+//   name, start (Startansicht), beispiel (Marke am eingebauten Text),
+//   eingebaut: der von Hand analysierte Seneca-Text aus daten.js steht in der Bibliothek,
+//   speicher: Vorsatz für den Gerätespeicher (zwei Web-Apps unter einer Adresse dürfen sich nicht mischen),
+//   webapp: aufgeräumte Bibliothek der Offline-App, weitergabe: Knopf „Offline-App“ an eigenen Seiten,
+//   artefakt: die Fassung in claude.ai, auf die eine Web-App verweist.
+const KONFIG = Object.assign({ name: 'Seneca übersetzen', start: 'text', beispiel: false, eingebaut: true, speicher: 'seneca',
+  webapp: false, weitergabe: false, artefakt: 'https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx' }, window.APP_KONFIG || {});
+const ARTEFAKT = KONFIG.artefakt;
+const WEBAPP = 'https://luperttrading-lab.github.io/latein-seneca/latein/';   // Offline-App „Latein Satz für Satz“
 const IM_ARTEFAKT = !!(window.claude && typeof window.claude.use === 'function');
-// Fassung: Name, Startansicht, eingebauter Text als Beispiel – setzt tools/baue_artefakt.mjs über window.APP_KONFIG
-// eingebaut: ob der von Hand analysierte Seneca-Text aus daten.js in der Bibliothek steht (nur „Seneca übersetzen“)
-const KONFIG = Object.assign({ name: 'Latein Satz für Satz', start: 'bibliothek', beispiel: false, eingebaut: false }, window.APP_KONFIG || {});
+const VORSATZ = (KONFIG.speicher || 'seneca') + '.';
 const EINGEBAUT = KONFIG.eingebaut ? TEXTE : [];
 
 const ROLLEN = { P: 'Prädikat', S: 'Subjekt', O: 'Objekt / Ergänzung', A: 'Adverbiale', T: 'Attribut', K: 'Konnektor / Einleitewort', V: 'Anrede' };
@@ -72,12 +77,12 @@ const klon = x => (x == null ? x : JSON.parse(JSON.stringify(x)));
 let db = null, uid = null, sample = null, grenzen = null, assets = null, geladen = false;
 
 // Eigene Seiten auf dem Gerät: je Seite ein Eintrag in IndexedDB. localStorage fasst nur etwa 5 MB, das sind
-// rund 25 Lektionen zu je 100 kB; bis Version 3.1 lagen die Seiten dort (seneca.importe) und ziehen beim Laden um.
+// rund 25 Lektionen zu je 100 kB; bis Version 3.1 lagen die Seiten dort (<vorsatz>.importe) und ziehen beim Laden um.
 const Geraet = {
   bank: null,
   oeffne() {
     return this.bank || (this.bank = new Promise((ok, nein) => {
-      const a = indexedDB.open('latein-seiten', 1);
+      const a = indexedDB.open((KONFIG.speicher || 'seneca') + '-seiten', 1);
       a.onupgradeneeded = () => a.result.createObjectStore('texte', { keyPath: 'id' });
       a.onsuccess = () => ok(a.result);
       a.onerror = a.onblocked = () => nein(a.error || new Error('gesperrt'));
@@ -105,14 +110,14 @@ const Lager = {
       this.letzt[name] = d ? JSON.stringify(d) : null;
       return d;
     }
-    try { return JSON.parse(localStorage.getItem('seneca.' + name)); } catch (_) { return null; }
+    try { return JSON.parse(localStorage.getItem(VORSATZ + name)); } catch (_) { return null; }
   },
   // Schreibt nur bei Änderung, je Dokument einen Vorgang nach dem anderen
   schreib(name, obj) {
     const json = JSON.stringify(obj);
     if (json === this.letzt[name]) return;
     this.letzt[name] = json;
-    if (this.art !== 'konto') { try { localStorage.setItem('seneca.' + name, json); } catch (_) { melde('Der Speicher auf diesem Gerät ist voll.'); } return; }
+    if (this.art !== 'konto') { try { localStorage.setItem(VORSATZ + name, json); } catch (_) { melde('Der Speicher auf diesem Gerät ist voll.'); } return; }
     const daten = JSON.parse(json);
     this.kette[name] = (this.kette[name] || Promise.resolve())
       .then(() => this.ref(name).set(daten))
@@ -124,11 +129,11 @@ const Lager = {
       return q.docs.map(d => d.data().json).filter(x => typeof x === 'string');
     }
     let alt = [];
-    try { alt = JSON.parse(localStorage.getItem('seneca.importe')) || []; } catch (_) {}
+    try { alt = JSON.parse(localStorage.getItem(VORSATZ + 'importe')) || []; } catch (_) {}
     try {
       if (alt.length) {                         // Umzug aus dem alten Speicher, erst danach dort löschen
         await Geraet.lauf('readwrite', s => { for (const roh of alt) { try { s.put({ id: JSON.parse(roh).id, json: roh }); } catch (_) {} } });
-        try { localStorage.removeItem('seneca.importe'); } catch (_) {}
+        try { localStorage.removeItem(VORSATZ + 'importe'); } catch (_) {}
       }
       const zeilen = await Geraet.lauf('readonly', s => s.getAll());
       this.idb = true;
@@ -139,13 +144,13 @@ const Lager = {
   speichereText(id, json, alle) {
     if (this.art === 'konto') return this.texte().doc(id).set({ id, json });
     if (this.idb) return Geraet.lauf('readwrite', s => s.put({ id, json }));
-    try { localStorage.setItem('seneca.importe', JSON.stringify(alle)); }
+    try { localStorage.setItem(VORSATZ + 'importe', JSON.stringify(alle)); }
     catch (_) { throw new Error('voll'); }
   },
   loescheText(id, alle) {
     if (this.art === 'konto') return this.texte().doc(id).delete().catch(() => {});
     if (this.idb) return Geraet.lauf('readwrite', s => s.delete(id)).catch(() => {});
-    try { localStorage.setItem('seneca.importe', JSON.stringify(alle)); } catch (_) {}
+    try { localStorage.setItem(VORSATZ + 'importe', JSON.stringify(alle)); } catch (_) {}
   },
 };
 
@@ -640,16 +645,18 @@ function renderNeu() {
   if (sample) return Werkstatt.render($('haupt'));
   // Ohne Claude (GitHub Pages): auf die Fassung in claude.ai verweisen, Einfügen bleibt als Weg
   $('haupt').innerHTML = `<button class="btn2 klein" data-tab="bibliothek" type="button">‹ Zur Bibliothek</button><h2>Neue Seite</h2>
-    <p>Fotos von Buchseiten analysiert die App nur in claude.ai – dort gehört Claude zur App. <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai öffnen</a></p>
+    <p>Fotos von Buchseiten analysiert die App nur in claude.ai – dort gehört Claude zur App. <a href="${ARTEFAKT}" target="_blank" rel="noopener">${esc(KONFIG.name)} in claude.ai öffnen</a></p>
     <div class="karte nurpages"><h3 style="margin-top:0">Seite einfügen</h3>
-      <ol class="wege"><li>In claude.ai bei einer fertigen Seite auf <b>Offline-App</b> tippen, dann auf <b>Kopieren</b>.</li>
+      ${KONFIG.webapp ? `<ol class="wege"><li>In claude.ai bei einer fertigen Seite auf <b>Offline-App</b> tippen, dann auf <b>Kopieren</b>.</li>
         <li>Hier auf <b>Aus der Zwischenablage übernehmen</b> tippen und „Einsetzen“ bestätigen.</li></ol>
       <div class="knoepfe"><button class="btn" data-act="import-ablage">Aus der Zwischenablage übernehmen</button></div>
       <div class="rueck" id="import-meldung" hidden style="margin-top:12px"></div>
-      <p class="leise" style="margin-top:14px">Geht das nicht, füge den kopierten Text von Hand ein – eine Seite oder mehrere auf einmal.</p>
+      <p class="leise" style="margin-top:14px">Geht das nicht, füge den kopierten Text von Hand ein – eine Seite oder mehrere auf einmal.</p>`
+      : `<p class="leise">Hast du anderswo eine fertig analysierte Seite als Text, füge sie hier ein.</p>`}
       <textarea id="import-feld" placeholder="Hier einfügen …" autocomplete="off" spellcheck="false"></textarea>
       <label class="btn2 datei">Oder Datei wählen (.json)<input type="file" id="import-datei" accept=".json,application/json,text/plain"></label>
-      <div class="knoepfe" style="margin-top:12px"><button class="btn2" data-act="importieren">Eingefügten Text übernehmen</button></div></div>`;
+      ${KONFIG.webapp ? '' : '<div class="rueck" id="import-meldung" hidden></div>'}
+      <div class="knoepfe" style="margin-top:12px"><button class="${KONFIG.webapp ? 'btn2' : 'btn'}" data-act="importieren">${KONFIG.webapp ? 'Eingefügten Text übernehmen' : 'Übernehmen'}</button></div></div>`;
 }
 
 function render() {
@@ -692,12 +699,12 @@ function karteHtml(t) {
         <span class="tunter">${esc([t.untertitel, t.autor].filter(Boolean).join(' · '))}</span>
         <span class="tbalken" aria-hidden="true"><i style="width:${proz}%"></i></span>
         <span class="tstand">${fertig} von ${n} Sätzen${zuletzt ? ' · zuletzt ' + datum(zuletzt) : t.erstellt ? ' · neu seit ' + esc(t.erstellt.split('-').reverse().join('.')) : ''}</span>
-        ${marke(t) && IM_ARTEFAKT ? `<span class="tmarke">${esc(marke(t))}</span>` : ''}
+        ${marke(t) && !KONFIG.webapp ? `<span class="tmarke">${esc(marke(t))}</span>` : ''}
       </span>
     </button>
-    ${IM_ARTEFAKT || bearbeiten ? `<div class="taktionen">
+    ${!KONFIG.webapp || bearbeiten ? `<div class="taktionen">
       ${t.fotos?.length && IM_ARTEFAKT ? `<button class="btn2 klein" data-act="fotos" data-id="${esc(t.id)}">Foto</button>` : ''}
-      ${eigen && IM_ARTEFAKT ? `<button class="btn2 klein" data-act="weitergeben" data-id="${esc(t.id)}">Offline-App</button>` : ''}
+      ${eigen && IM_ARTEFAKT && KONFIG.weitergabe ? `<button class="btn2 klein" data-act="weitergeben" data-id="${esc(t.id)}">Offline-App</button>` : ''}
       ${eigen ? `<button class="btn2 klein vweg2" data-act="text-weg" data-id="${esc(t.id)}">Entfernen</button>` : ''}
     </div>` : ''}</li>`;
 }
@@ -711,7 +718,7 @@ function regalHtml() {
 }
 
 function renderBibliothek() {
-  if (!IM_ARTEFAKT) return renderOffline();
+  if (KONFIG.webapp) return renderOffline();
   const arbeit = sample ? Werkstatt.inArbeit() : null;
   $('haupt').innerHTML = `<div class="bib">
     <div class="bibkopf"><h2>Deine Texte</h2>
@@ -723,7 +730,7 @@ function renderBibliothek() {
         <span class="tstand">${arbeit.fertig} von ${arbeit.n} Sätzen analysiert – weitermachen</span></span></button>` : ''}
     ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel, Lektion oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
     ${ALLE.length ? `<ul class="regal" id="regal">${regalHtml()}</ul>` : ''}
-    ${IM_ARTEFAKT && ALLE.length - EINGEBAUT.length > 1 ? `<button class="btn2" data-act="weitergeben-alle">Alle ${ALLE.length - EINGEBAUT.length} eigenen Seiten für die Offline-App kopieren</button>` : ''}
+    ${IM_ARTEFAKT && KONFIG.weitergabe && ALLE.length - EINGEBAUT.length > 1 ? `<button class="btn2" data-act="weitergeben-alle">Alle ${ALLE.length - EINGEBAUT.length} eigenen Seiten für die Offline-App kopieren</button>` : ''}
     ${!ALLE.length && !arbeit ? `<p class="leise bibleer">${sample
       ? 'Fotografiere eine Seite aus deinem Lehrbuch oder einer Lektüre: Claude liest den lateinischen Text, du prüfst ihn, dann übersetzt du Satz für Satz.'
       : 'Neue Seiten per Foto gibt es in der Fassung in claude.ai.'}</p>` : ''}
@@ -1301,7 +1308,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 versionEl.addEventListener('click', () => checkForUpdate(true));
 
 {
-  const GESEHEN = 'seneca.gesehen';
+  const GESEHEN = VORSATZ + 'gesehen';
   let vorher = null;
   try { vorher = localStorage.getItem(GESEHEN); } catch (_) {}
   if (vorher !== APP_VERSION) {

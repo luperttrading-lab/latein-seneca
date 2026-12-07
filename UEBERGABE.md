@@ -9,7 +9,8 @@ Buchfotos) mit der Übersetzungs-App zusammenbringt. Repo: `luperttrading-lab/la
 |---|---|---|
 | **Latein Satz für Satz** | https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz (Slug `65f6ef47-a6ef-4ae4-b461-88070fec3487`) | Hauptapp: Bibliothek, neue Seite per Foto, Übersetzen |
 | Seneca übersetzen | https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx (Slug `6c163df2-f56b-4903-abfa-a2cf5a92c521`) | gleiche App, Start im Seneca-Text |
-| Web-App „Latein Satz für Satz“ (GitHub Pages) | https://luperttrading-lab.github.io/latein-seneca/ | offline, ohne Claude: eingefügte Lektionen übersetzen; kein Seneca |
+| Seneca-Web-App (GitHub Pages) | https://luperttrading-lab.github.io/latein-seneca/ | offline, ohne Claude, Seneca + Einfügen – bleibt so (Entscheidung des Nutzers, 07.12.2026) |
+| Offline-App „Latein Satz für Satz“ (GitHub Pages) | https://luperttrading-lab.github.io/latein-seneca/latein/ | offline, ohne Claude: Lektionen aus „Latein Satz für Satz“ einfügen und übersetzen; kein Seneca; eigener Gerätespeicher |
 
 Beide claude.ai-Apps entstehen aus denselben Quellen (`node tools/baue_artefakt.mjs` →
 `artefakt/latein.html`, `artefakt/seneca.html`). Fähigkeiten: `sample` mit Bildern, `db`, `user`, `assets`.
