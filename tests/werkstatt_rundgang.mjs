@@ -24,7 +24,8 @@ const geruest = html => `<!doctype html><html><head><meta charset="utf-8"><meta 
 const server = createServer(async (req, res) => {
   try {
     res.writeHead(200, { 'content-type': 'text/html' });
-    res.end(geruest(await readFile(join(wurzel, 'artefakt/seneca.html'), 'utf8')));
+    const html = await readFile(join(wurzel, 'artefakt/seneca.html'), 'utf8');
+    res.end(/^<!DOCTYPE/i.test(html) ? html : geruest(html));
   } catch { res.writeHead(404); res.end(); }
 }).listen(0);
 const url = `http://localhost:${server.address().port}/`;

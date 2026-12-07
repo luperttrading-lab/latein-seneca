@@ -31,9 +31,12 @@ Regeln:
 - Schreibweise der Ausgabe genau beibehalten (z. B. adpetamus, inpellit, Satzzeichen, Großschreibung).
 - Silbentrennungen am Zeilenende zusammenfügen (quis- | que → quisque).
 - Kapitel- und Abschnittszahlen wie „1 (1)“ oder „(2)“ nicht in den Text übernehmen, sondern als Stellenangabe "ref" im Format "1,1", "1,2" den Einheiten zuordnen. Hat der Text keine solchen Zahlen, "ref" leer lassen.
+- Zeilennummern am Rand (3, 6, 9 …) und hochgestellte Fußnoten- oder Verweisziffern (Hierosolymorum¹, Iudaei³) gehören nicht zum Text: weglassen, das Wort selbst bleibt.
+- Text, der am Bildrand abgeschnitten ist oder von einer Nachbarseite stammt, nicht übernehmen.
+- Längenzeichen und Betonungshilfen der Ausgabe (curā, ā, ē) als einfache Buchstaben schreiben (cura).
 - Zerlege den Text in Lerneinheiten: in der Regel ein Satz bis zum Punkt. Sehr lange Perioden an Strichpunkt oder Doppelpunkt teilen, wenn jeder Teil für sich übersetzbar bleibt (Richtwert höchstens 30 Wörter).
 - Bei unsicheren Lesungen das wahrscheinlichste Wort einsetzen und es in "unsicher" nennen.
-- "autor" und "werk" nur angeben, wenn sie auf der Seite stehen oder der Text eindeutig erkennbar ist; sonst leer lassen.
+- "autor" und "werk" nur angeben, wenn sie auf der Seite stehen oder der Text eindeutig erkennbar ist; sonst leer lassen. Bei einer Lehrbuchseite: "werk" = Überschrift des lateinischen Textes, "stelle" = Lektion oder Kapitel, wenn sichtbar (z. B. "Lektion 18"), "autor" leer.
 
 Antworte nur mit JSON in dieser Form:
 {"autor": "Seneca", "werk": "De vita beata", "stelle": "Kapitel 1, Abschnitt 1–2", "einheiten": [{"ref": "1,1", "text": "Vivere, Gallio frater, omnes beate volunt, …"}], "unsicher": [], "hinweis": ""}${rohtext ? '\n\nText:\n' + rohtext : ''}`;

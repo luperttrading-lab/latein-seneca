@@ -10,23 +10,28 @@ const version = index.match(/APP_VERSION = '([^']+)'/)[1];
 // Rumpf aus index.html, ohne die Skript-Verweise – sie werden unten eingebettet
 let rumpf = index.match(/<body>([\s\S]*)<\/body>/)[1].replace(/\s*<script src="[^"]+"><\/script>/g, '');
 
-// Im Artefakt setzt das Gerüst der Plattform die Sicherheitsabstände; eigene Zugaben dafür zurücknehmen
-const extra = `
-.kopf { top: env(safe-area-inset-top, 0px); padding-top: 8px; }
-.tabs { padding-bottom: 6px; }
-main { padding-bottom: 96px; }`;
-
+// Vollständiges Dokument: style.css bringt die Sicherheitsabstände (env(safe-area-inset-*)) selbst mit,
+// deshalb viewport-fit=cover wie in der Pages-Fassung.
 const skripte = ['pruefung.js', 'daten.js', 'werkstatt.js', 'app.js'].map(lies).join('\n');
-const html = `<title>Seneca übersetzen</title>
+const html = `<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
+<title>Seneca übersetzen</title>
 <style>
-${lies('style.css')}${extra}
+${lies('style.css')}
 </style>
 <script>const APP_VERSION = '${version}';</script>
+</head>
+<body>
 ${rumpf.trim()}
 <script>
 ${skripte.replace(/<\/script/gi, '<\\/script')}
 </script>
+</body>
+</html>
 `;
 mkdirSync(new URL('../artefakt/', import.meta.url), { recursive: true });
 writeFileSync(new URL('../artefakt/seneca.html', import.meta.url), html);
