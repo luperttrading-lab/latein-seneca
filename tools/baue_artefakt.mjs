@@ -1,38 +1,47 @@
-// Baut artefakt/seneca.html: die ganze App als eine Seite für claude.ai (Artefakt).
-// Quelle sind dieselben Dateien wie für GitHub Pages: index.html (Gerüst), style.css, pruefung.js,
-// daten.js, werkstatt.js, app.js.  Aufruf: node tools/baue_artefakt.mjs
+// Baut die claude.ai-Fassungen (Artefakte) als je ein vollständiges HTML-Dokument aus denselben Quellen
+// wie GitHub Pages: index.html (Gerüst), style.css, pruefung.js, daten.js, werkstatt.js, app.js.
+//   artefakt/seneca.html  – „Seneca übersetzen“ (Start: Übersetzen)
+//   artefakt/latein.html  – „Latein Satz für Satz“ (Start: Bibliothek, Seneca als Beispiel)
+// Aufruf: node tools/baue_artefakt.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const lies = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const index = lies('index.html');
 const version = index.match(/APP_VERSION = '([^']+)'/)[1];
 
-// Rumpf aus index.html, ohne die Skript-Verweise – sie werden unten eingebettet
-let rumpf = index.match(/<body>([\s\S]*)<\/body>/)[1].replace(/\s*<script src="[^"]+"><\/script>/g, '');
+const FASSUNGEN = [
+  { datei: 'seneca.html', konfig: { name: 'Seneca übersetzen', start: 'text', beispiel: false } },
+  { datei: 'latein.html', konfig: { name: 'Latein Satz für Satz', start: 'bibliothek', beispiel: true } },
+];
 
-// Vollständiges Dokument: style.css bringt die Sicherheitsabstände (env(safe-area-inset-*)) selbst mit,
-// deshalb viewport-fit=cover wie in der Pages-Fassung.
-const skripte = ['pruefung.js', 'daten.js', 'werkstatt.js', 'app.js'].map(lies).join('\n');
-const html = `<!DOCTYPE html>
+// Rumpf aus index.html, ohne die Skript-Verweise – sie werden unten eingebettet
+const rumpf = index.match(/<body>([\s\S]*)<\/body>/)[1].replace(/\s*<script src="[^"]+"><\/script>/g, '').trim();
+const skripte = ['pruefung.js', 'daten.js', 'werkstatt.js', 'app.js'].map(lies).join('\n').replace(/<\/script/gi, '<\\/script');
+const stil = lies('style.css');
+
+mkdirSync(new URL('../artefakt/', import.meta.url), { recursive: true });
+for (const { datei, konfig } of FASSUNGEN) {
+  // style.css bringt die Sicherheitsabstände (env(safe-area-inset-*)) selbst mit, deshalb viewport-fit=cover
+  const html = `<!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
-<title>Seneca übersetzen</title>
+<title>${konfig.name}</title>
 <style>
-${lies('style.css')}
+${stil}
 </style>
-<script>const APP_VERSION = '${version}';</script>
+<script>const APP_VERSION = '${version}'; window.APP_KONFIG = ${JSON.stringify(konfig).replace(/</g, '\\u003c')};</script>
 </head>
 <body>
-${rumpf.trim()}
+${rumpf}
 <script>
-${skripte.replace(/<\/script/gi, '<\\/script')}
+${skripte}
 </script>
 </body>
 </html>
 `;
-mkdirSync(new URL('../artefakt/', import.meta.url), { recursive: true });
-writeFileSync(new URL('../artefakt/seneca.html', import.meta.url), html);
-console.log(`artefakt/seneca.html: Version ${version}, ${(html.length / 1024).toFixed(0)} KB`);
+  writeFileSync(new URL('../artefakt/' + datei, import.meta.url), html);
+  console.log(`artefakt/${datei}: ${konfig.name}, Version ${version}, ${(html.length / 1024).toFixed(0)} KB`);
+}

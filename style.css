@@ -293,6 +293,44 @@ textarea:focus { outline: none; border-color: var(--akzent); }
 .datei { display: inline-block; cursor: pointer; }
 .datei input { display: block; margin-top: 6px; font-size: 13px; max-width: 100%; }
 
+/* Bibliothek */
+.bib { display: flex; flex-direction: column; gap: 12px; }
+.bibkopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bibkopf h2 { margin: 0; }
+.regal { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.tkarte { display: flex; flex-direction: column; background: var(--karte); border: 1px solid var(--linie); border-radius: 16px; overflow: hidden; }
+.tkarte.hier { border-color: var(--akzent); }
+.tkarte.arbeit { flex-direction: row; text-align: left; cursor: pointer; border-style: dashed; border-color: var(--od); padding: 0; font: inherit; color: inherit; }
+.toffnen { display: flex; gap: 12px; align-items: stretch; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; width: 100%; }
+.tbild { flex: none; width: 76px; min-height: 96px; background: var(--lehrer); display: grid; place-items: center; overflow: hidden; }
+.tbild img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tersatz { font-family: var(--serif); font-size: 15px; font-style: italic; color: var(--leise); padding: 6px; text-align: center; overflow-wrap: anywhere; }
+.tinfo { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 10px 0; flex: 1; min-width: 0; }
+.tkarte .ttitel { font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.25; }
+.tkarte.hier .ttitel { color: var(--akzent); }
+.tkarte .tunter { font-size: 13px; color: var(--leise); }
+.tbalken { height: 6px; border-radius: 3px; background: var(--linie); overflow: hidden; margin-top: 4px; }
+.tbalken i { display: block; height: 100%; background: var(--o); }
+.tkarte .tstand { font-size: 13px; color: var(--leise); font-variant-numeric: tabular-nums; }
+.tmarke { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--od); }
+.taktionen { display: flex; gap: 8px; justify-content: flex-end; padding: 0 10px 10px; }
+.taktionen:empty { display: none; }
+.vweg2.warnen { color: var(--p); border-color: var(--p); font-weight: 600; }
+.suche { width: 100%; border: 1.5px solid var(--linie); border-radius: 12px; padding: 10px 12px; font: 16px var(--sans); background: var(--karte); color: var(--text); }
+.bibleer { margin: 0; }
+.fotorahmen { overflow: auto; max-height: 70vh; border-radius: 10px; border: 1px solid var(--linie); margin-top: 8px; }
+.foto { display: block; width: 100%; cursor: zoom-in; }
+.foto.gross { width: 230%; max-width: none; cursor: zoom-out; }
+
+/* Fotoauswahl in „Neue Seite“ */
+.ws > .btn2.klein:first-child, main > .btn2.klein:first-child { align-self: flex-start; margin-bottom: 4px; }
+.btn:disabled, .btn2:disabled { opacity: .45; cursor: default; }
+.fotowahl { display: flex; flex-wrap: wrap; gap: 8px; }
+.ws .datei { position: relative; display: inline-flex; align-items: center; }
+.unsichtbar { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.einfuegen { border: 1.5px dashed var(--linie); border-radius: 12px; padding: 12px; font-size: 14px; color: var(--leise); background: var(--bg); min-height: 44px; -webkit-user-select: text; user-select: text; }
+.einfuegen:focus { outline: none; border-color: var(--akzent); }
+
 /* Methode & Vokabeln */
 h2 { font-family: var(--serif); font-size: 24px; margin: 8px 0 6px; }
 h3 { font-size: 17px; margin: 18px 0 6px; }

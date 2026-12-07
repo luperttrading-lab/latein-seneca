@@ -10,7 +10,7 @@ window.Werkstatt = (() => {
   let st = leer(), fotos = [], vorschau = [], analyseLaeuft = false;
   const laufend = new Set();  // AbortController der laufenden Aufrufe
 
-  function leer() { return { autor: '', werk: '', stelle: '', unsicher: [], einheiten: [], phase: 1 }; }
+  function leer() { return { autor: '', werk: '', stelle: '', unsicher: [], einheiten: [], fotos: [], phase: 1 }; }
   const str = x => (typeof x === 'string' ? x.trim() : '');
   // Texte ohne Kapitel- und Abschnittszahlen (z. B. Lehrbuchtexte): laufende Nummer als Stelle
   const stelle = (e, i) => str(e.ref) || String(i + 1);
@@ -95,9 +95,15 @@ Antworte nur mit JSON in dieser Form:
       const a = await api.sample.json(promptErkennen(teile, fotos.length, roh || ''), opts);
       const einheiten = Array.isArray(a?.einheiten) ? a.einheiten.filter(e => e && typeof e.text === 'string' && e.text.trim()) : [];
       if (!einheiten.length) { status('ws-s1-status', a?.hinweis || 'Kein lateinischer Text erkannt. Bitte ein schärferes Foto wählen.'); return; }
+      const alteFotos = st.fotos || [];
       st = { ...leer(), autor: str(a.autor), werk: str(a.werk), stelle: str(a.stelle),
         unsicher: Array.isArray(a.unsicher) ? a.unsicher.map(String).slice(0, 20) : [],
         einheiten: einheiten.map((e, k) => ({ ref: str(e.ref) || String(k + 1), text: e.text.trim(), status: 'offen', satz: null, fehler: [] })), phase: 2 };
+      if (fotos.length && !roh) {
+        status('ws-s1-status', `${st.einheiten.length} Einheiten erkannt. Foto wird gespeichert …`);
+        api.loescheFotos(alteFotos);
+        st.fotos = await api.speichereFotos(fotos);
+      }
       sichere(); zeige();
       status('ws-s1-status', `${st.einheiten.length} Einheiten erkannt.`);
       api.$('ws-s2')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -212,6 +218,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     return {
       id: `${slug}-${Date.now().toString(36)}`, autor: st.autor, titel, untertitel: st.stelle,
       auto: true, erstellt: new Date().toISOString().slice(0, 10),
+      fotos: st.fotos || [],
       saetze: st.einheiten.map(e => e.satz),
     };
   }
@@ -224,13 +231,19 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
   function html() {
     const esc = api.esc, foto = !!api.grenzen?.images;
     return `<div class="ws">
+    <button class="btn2 klein" data-tab="bibliothek" type="button">‹ Zur Bibliothek</button>
     <h2>Neue Seite</h2>
     <p class="leise">Aus dem Foto einer Buchseite wird eine neue Seite in deiner Bibliothek: Claude liest den lateinischen Text, du prüfst ihn, Claude analysiert Satz für Satz. Das kostet Claude-Nutzung aus deinem Konto, etwa eine Chat-Nachricht je Satz.</p>
 
     <section class="schritt" id="ws-s1">
       <h3><span class="nr">1</span>Foto der Buchseite</h3>
       <p class="leise">Gerade von oben, gut ausgeleuchtet, die ganze Seite im Bild. Bis zu zwei Seiten auf einmal. Übernommen wird nur der lateinische Text.</p>
-      ${foto ? `<label class="btn2 datei">Foto wählen<input type="file" id="ws-foto" accept="${esc((api.grenzen.images.mediaTypes || ['image/jpeg', 'image/png']).join(','))}" multiple></label>
+      ${foto ? `<div class="fotowahl">
+        <label class="btn datei">Foto auswählen<input type="file" id="ws-foto" class="unsichtbar" accept="image/*" multiple></label>
+        <label class="btn2 datei">Foto aufnehmen<input type="file" id="ws-kamera" class="unsichtbar" accept="image/*" capture="environment"></label>
+      </div>
+      <div class="einfuegen" id="ws-einfuegen" contenteditable="true" role="textbox" aria-label="Foto hier einfügen" spellcheck="false">
+        <b>Oder einfügen:</b> Foto in der Fotos-App über „Teilen → Kopieren“ kopieren, dann hier lange drücken → „Einsetzen“.</div>
       <div class="vorschau" id="ws-vorschau"></div>` : ''}
       <details ${foto ? '' : 'open'}><summary class="leise">${foto ? 'Ohne Foto: lateinischen Text einfügen' : 'Lateinischen Text einfügen'}</summary>
         <textarea id="ws-rohtext" class="latein" rows="5" placeholder="Vivere, Gallio frater, omnes beate volunt …"></textarea></details>
@@ -240,6 +253,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     <section class="schritt zu" id="ws-s2">
       <h3><span class="nr">2</span>Text prüfen</h3>
       <p class="leise">Vergleiche jede Einheit Wort für Wort mit dem Buch und korrigiere Lesefehler. Trag ein, wie der Text heißen soll.</p>
+      ${st.fotos?.length ? '<div class="knoepfe nur-offen"><button class="btn2 klein" data-w="foto-zeigen" type="button">Foto groß ansehen</button></div>' : ''}
       <div class="felder nur-offen">
         <label>Autor<input type="text" id="ws-autor" data-meta="autor"></label>
         <label>Werk / Lektion<input type="text" id="ws-werk" data-meta="werk"></label>
@@ -320,10 +334,28 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     $('ws-erkennen').disabled = !fotos.length && !($('ws-rohtext')?.value || '').trim();
   }
 
+  function zeigeVorschau() {
+    const v = api.$('ws-vorschau');
+    if (!v) return;
+    v.innerHTML = '';
+    // Frisch gewählte Fotos aus dem Gerät, sonst die schon gespeicherten der angefangenen Seite
+    const quellen = vorschau.length ? vorschau : (st.fotos || []).map(f => '/_blob/' + f.thumb);
+    for (const url of quellen) { const img = document.createElement('img'); img.alt = 'Vorschau der Buchseite'; img.src = url; v.append(img); }
+  }
+
+  function nimmFotos(dateien) {
+    const bilder = [...dateien].filter(f => f && /^image\//.test(f.type || 'image/'));
+    if (!bilder.length) return status('ws-s1-status', 'Das war kein Bild. Bitte ein Foto wählen oder einfügen.');
+    fotos = bilder.slice(0, 2);
+    vorschau.forEach(u => URL.revokeObjectURL(u));
+    vorschau = fotos.map(f => URL.createObjectURL(f));
+    status('ws-s1-status', fotos.length === 1 ? 'Foto bereit.' : '2 Fotos bereit.');
+    zeigeVorschau(); zeige();
+  }
+
   function render(el) {
     el.innerHTML = html();
-    const v = api.$('ws-vorschau');
-    if (v) for (const url of vorschau) { const img = document.createElement('img'); img.alt = 'Vorschau'; img.src = url; v.append(img); }
+    zeigeVorschau();
     zeige();
   }
 
@@ -339,28 +371,35 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       case 'stopp': for (const c of laufend) c.abort(); return;
       case 'weg': st.einheiten.splice(i, 1); sichere(); return zeige();
       case 'uebernehmen': {
-        const fehler = api.uebernehmen(textObjekt());
-        if (fehler) return status('ws-s4-status', fehler);
-        st = leer(); fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = [];
-        return sichere();
+        const t = textObjekt(), vorher = st;
+        st = leer(); sichere();                    // erst leeren, damit die Bibliothek die Seite nicht mehr „in Arbeit“ zeigt
+        const fehler = api.uebernehmen(t);
+        if (fehler) { st = vorher; sichere(); return status('ws-s4-status', fehler); }
+        fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = [];
+        return;
       }
+      case 'foto-zeigen': return api.zeigeFotos(st.fotos, st.werk || 'Neue Seite');
       case 'neu':
         if (el.dataset.sicher !== '1') {
           el.dataset.sicher = '1'; el.textContent = 'Wirklich alles verwerfen?';
           return status('ws-neu-status', 'Erneut tippen zum Bestätigen.');
         }
+        api.loescheFotos(st.fotos);
         st = leer(); fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = [];
         sichere(); render(el.closest('.ws').parentElement); return window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
   document.addEventListener('change', e => {
-    if (e.target.id !== 'ws-foto' || !api) return;
-    fotos = [...e.target.files].slice(0, 2);
-    vorschau.forEach(u => URL.revokeObjectURL(u));
-    vorschau = fotos.map(f => URL.createObjectURL(f));
-    const v = api.$('ws-vorschau'); v.innerHTML = '';
-    for (const url of vorschau) { const img = document.createElement('img'); img.alt = 'Vorschau'; img.src = url; v.append(img); }
-    zeige();
+    if (!api || !['ws-foto', 'ws-kamera'].includes(e.target.id) || !e.target.files.length) return;
+    nimmFotos(e.target.files);
+  });
+  // Einfügen aus der Zwischenablage (Fotos-App: Teilen → Kopieren, hier: lange drücken → Einsetzen)
+  document.addEventListener('paste', e => {
+    if (!api || !api.$('ws-s1')) return;
+    const dateien = [...(e.clipboardData?.items || [])].filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+    if (e.target.id === 'ws-einfuegen' || dateien.length) e.preventDefault();
+    if (dateien.length) nimmFotos(dateien);
+    else if (e.target.id === 'ws-einfuegen') status('ws-s1-status', 'In der Zwischenablage ist kein Bild. Kopiere zuerst das Foto.');
   });
   document.addEventListener('input', e => {
     if (!api || !e.target.closest('.ws')) return;
@@ -386,5 +425,11 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     if (st.einheiten.length && st.einheiten.every(e => e.status === 'fertig')) st.phase = 4;
   }
 
-  return { init, render, laeuft: () => analyseLaeuft };
+  // Für die Bibliothek: die angefangene Seite (oder null)
+  function inArbeit() {
+    if (!st.einheiten.length) return null;
+    return { werk: st.werk, stelle: st.stelle, fotos: st.fotos || [], n: st.einheiten.length, fertig: st.einheiten.filter(e => e.status === 'fertig').length, text: st.einheiten[0].text };
+  }
+
+  return { init, render, inArbeit, laeuft: () => analyseLaeuft };
 })();

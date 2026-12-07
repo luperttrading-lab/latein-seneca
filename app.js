@@ -5,6 +5,8 @@
 
 // Die Fassung in claude.ai – von der Pages-Fassung aus verlinkt
 const ARTEFAKT = 'https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx';
+// Fassung: Name, Startansicht, eingebauter Text als Beispiel – setzt tools/baue_artefakt.mjs über window.APP_KONFIG
+const KONFIG = Object.assign({ name: 'Seneca übersetzen', start: 'text', beispiel: false }, window.APP_KONFIG || {});
 
 const ROLLEN = { P: 'Prädikat', S: 'Subjekt', O: 'Objekt / Ergänzung', A: 'Adverbiale', T: 'Attribut', K: 'Konnektor / Einleitewort', V: 'Anrede' };
 // Legende: jede Rolle so gezeigt, wie sie im Text aussieht (Klasse, Beschriftung)
@@ -63,7 +65,7 @@ function bereite(text) {
 // Im Konto liegt alles unter data/users/<id>/ – privat, auf jedem Gerät gleich. Auf dem Gerät unter seneca.*.
 const use = n => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n) : Promise.resolve(null));
 const klon = x => (x == null ? x : JSON.parse(JSON.stringify(x)));
-let db = null, uid = null, sample = null, grenzen = null, geladen = false;
+let db = null, uid = null, sample = null, grenzen = null, assets = null, geladen = false;
 
 const Lager = {
   art: 'geraet',
@@ -115,7 +117,7 @@ let TEXT = null, SAETZE = [];
 
 // ───────────────────────────── Zustand
 function neuerStand() {
-  return { text: null, pos: {}, satz: 0, tab: 'text', modus: {}, fort: {}, ueb: {}, haken: {}, vok: {}, alle: {}, dialog: {} };
+  return { text: null, pos: {}, satz: 0, tab: KONFIG.start, modus: {}, fort: {}, ueb: {}, haken: {}, vok: {}, alle: {}, dialog: {}, zuletzt: {} };
 }
 let stand = neuerStand();
 
@@ -598,7 +600,7 @@ function renderAbfrage() {
 function renderNeu() {
   if (sample) return Werkstatt.render($('haupt'));
   // Ohne Claude (GitHub Pages): auf die Fassung in claude.ai verweisen, Einfügen bleibt als Weg
-  $('haupt').innerHTML = `<h2>Neue Seite</h2>
+  $('haupt').innerHTML = `<button class="btn2 klein" data-tab="bibliothek" type="button">‹ Zur Bibliothek</button><h2>Neue Seite</h2>
     <p>Fotos von Buchseiten analysiert die App nur in claude.ai – dort gehört Claude zur App. <a href="${ARTEFAKT}" target="_blank" rel="noopener">Seneca übersetzen in claude.ai öffnen</a></p>
     <div class="karte nurpages"><h3 style="margin-top:0">Seite einfügen</h3>
       <p class="leise">Hast du anderswo eine fertig analysierte Seite als Text, füge sie hier ein.</p>
@@ -610,13 +612,122 @@ function renderNeu() {
 
 function render() {
   if (!geladen) { $('haupt').innerHTML = '<p class="lade">Dein Stand wird geladen …</p>'; return; }
-  $('autor').textContent = TEXT.autor || '';
-  $('schrift').textContent = TEXT.titel;
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('an', b.dataset.tab === stand.tab));
+  const imText = stand.tab === 'text';
+  $('autor').textContent = imText ? (TEXT.autor || '') : KONFIG.name;
+  $('schrift').textContent = imText ? TEXT.titel : '';
+  const reiter = stand.tab === 'neu' ? 'bibliothek' : stand.tab;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('an', b.dataset.tab === reiter));
   if (stand.tab === 'methode') renderMethode();
   else if (stand.tab === 'vokabeln') renderVokabeln();
   else if (stand.tab === 'neu') renderNeu();
+  else if (stand.tab === 'bibliothek') renderBibliothek();
   else renderText();
+}
+
+// ───────────────────────────── Bibliothek: alle Texte mit Foto, Fortschritt, zuletzt benutzt
+let bibSuche = '';
+const datum = ms => ms ? new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+
+function marke(t) {
+  if (TEXTE.includes(t)) return KONFIG.beispiel ? 'Beispiel · von Hand geprüft' : 'von Hand geprüft';
+  return t.auto ? 'automatisch erstellt' : '';
+}
+
+function bildHtml(fotos, erstesWort) {
+  const f = (fotos || [])[0];
+  return f ? `<img src="/_blob/${esc(f.thumb || f.id)}" alt="" loading="lazy">` : `<span class="tersatz">${esc(erstesWort || '')}</span>`;
+}
+
+function karteHtml(t) {
+  const n = t.saetze.length, fertig = fortschritt(t), proz = Math.round(100 * fertig / n);
+  const zuletzt = stand.zuletzt[t.id], erstes = t.saetze[0]?.w.find(x => !x.p)?.t;
+  const eigen = !TEXTE.includes(t);
+  return `<li class="tkarte ${t.id === TEXT.id ? 'hier' : ''}">
+    <button class="toffnen" data-act="oeffne" data-id="${esc(t.id)}">
+      <span class="tbild">${bildHtml(t.fotos, erstes)}</span>
+      <span class="tinfo">
+        <span class="ttitel">${esc(t.titel)}</span>
+        <span class="tunter">${esc([t.untertitel, t.autor].filter(Boolean).join(' · '))}</span>
+        <span class="tbalken" aria-hidden="true"><i style="width:${proz}%"></i></span>
+        <span class="tstand">${fertig} von ${n} Sätzen${zuletzt ? ' · zuletzt ' + datum(zuletzt) : t.erstellt ? ' · neu seit ' + esc(t.erstellt.split('-').reverse().join('.')) : ''}</span>
+        ${marke(t) ? `<span class="tmarke">${esc(marke(t))}</span>` : ''}
+      </span>
+    </button>
+    <div class="taktionen">
+      ${t.fotos?.length ? `<button class="btn2 klein" data-act="fotos" data-id="${esc(t.id)}">Foto</button>` : ''}
+      ${eigen ? `<button class="btn2 klein vweg2" data-act="text-weg" data-id="${esc(t.id)}">Entfernen</button>` : ''}
+    </div></li>`;
+}
+
+function regalHtml() {
+  const q = bibSuche.trim().toLowerCase();
+  const passt = t => !q || [t.titel, t.untertitel, t.autor].some(x => (x || '').toLowerCase().includes(q)) ||
+    t.saetze.some(s => s.w.some(x => !x.p && x.t.toLowerCase().startsWith(q)));
+  const liste = ALLE.filter(passt).sort((a, b) => (stand.zuletzt[b.id] || Date.parse(b.erstellt || 0) || 0) - (stand.zuletzt[a.id] || Date.parse(a.erstellt || 0) || 0));
+  return liste.length ? liste.map(karteHtml).join('') : '<li class="leise">Kein Text passt zur Suche.</li>';
+}
+
+function renderBibliothek() {
+  const arbeit = sample ? Werkstatt.inArbeit() : null;
+  $('haupt').innerHTML = `<div class="bib">
+    <div class="bibkopf"><h2>Deine Texte</h2>
+      <button class="btn" data-act="neue-seite">${sample ? '+ Neue Seite aus Foto' : '+ Seite einfügen'}</button></div>
+    ${arbeit ? `<button class="tkarte arbeit" data-act="neue-seite">
+      <span class="tbild">${bildHtml(arbeit.fotos, arbeit.text.split(' ')[0])}</span>
+      <span class="tinfo"><span class="tmarke">In Arbeit</span><span class="ttitel">${esc(arbeit.werk || 'Neue Seite')}</span>
+        <span class="tunter">${esc(arbeit.stelle || '')}</span>
+        <span class="tstand">${arbeit.fertig} von ${arbeit.n} Sätzen analysiert – weitermachen</span></span></button>` : ''}
+    ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel, Lektion oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
+    <ul class="regal" id="regal">${regalHtml()}</ul>
+    ${ALLE.length < 2 && !arbeit ? `<p class="leise bibleer">${sample
+      ? 'Fotografiere eine Seite aus deinem Lehrbuch oder einer Lektüre: Claude liest den lateinischen Text, du prüfst ihn, dann übersetzt du Satz für Satz – mit derselben Methode wie im Beispiel.'
+      : 'Neue Seiten per Foto gibt es in der Fassung in claude.ai.'}</p>` : ''}
+  </div>`;
+}
+
+function oeffneText(id) {
+  waehleText(id); neueSitzung();
+  stand.tab = 'text'; stand.zuletzt[TEXT.id] = Date.now();
+  speichereAlles(); render(); window.scrollTo(0, 0);
+}
+
+// ───────────────────────────── Fotos: verkleinert als Asset gespeichert, Vorschau und Großansicht
+function verkleinere(datei, max, qualitaet) {
+  return new Promise((ok, nein) => {
+    const url = URL.createObjectURL(datei), img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => (b ? ok(b) : nein(new Error('leer'))), 'image/jpeg', qualitaet);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); nein(new Error('format')); };
+    img.src = url;
+  });
+}
+async function speichereFotos(dateien) {
+  if (!assets || !dateien?.length) return [];
+  const aus = [];
+  for (const f of dateien) {
+    try {
+      const gross = await assets.upload(await verkleinere(f, 2000, 0.85), { type: 'image/jpeg' });
+      const klein = await assets.upload(await verkleinere(f, 360, 0.8), { type: 'image/jpeg' });
+      aus.push({ id: gross.id, thumb: klein.id });
+    } catch (_) { melde('Das Foto konnte nicht gespeichert werden. Der Text bleibt trotzdem.'); }
+  }
+  return aus;
+}
+// Nur auf ausdrückliche Handlung (Text entfernen, angefangene Seite verwerfen)
+function loescheFotos(liste) {
+  if (!assets) return;
+  for (const f of liste || []) for (const id of [f.id, f.thumb]) if (id) assets.delete(id).catch(() => {});
+}
+function zeigeFotos(fotos, titel) {
+  oeffneBlatt(`<h2>${esc(titel || 'Foto')}</h2><p class="leise">Tippe aufs Bild, um es zu vergrößern.</p>` +
+    (fotos || []).map(f => `<div class="fotorahmen"><img class="foto" src="/_blob/${esc(f.id)}" alt="Foto der Buchseite" data-act="bild-zoom"></div>`).join('') +
+    '<button class="btn voll" data-act="schliessen" style="margin-top:10px">Schließen</button>');
 }
 
 // ───────────────────────────── Blatt (Wortkarte, Übersicht)
@@ -657,20 +768,10 @@ function zeigeWort(i) {
 function fortschritt(t) {
   return t.saetze.filter(s => stand.fort[s.id]?.fertig).length;
 }
-function textListe() {
-  if (ALLE.length < 2) return '';
-  return '<h3>Deine Texte</h3><ul class="tliste">' + ALLE.map(t => {
-    const hier = t.id === TEXT.id, eigen = !TEXTE.includes(t);
-    return `<li class="${hier ? 'hier' : ''}"><button class="twahl" data-act="text" data-id="${esc(t.id)}">
-        <span class="ttitel">${esc(t.titel)}</span><span class="tunter">${esc(t.untertitel || '')}${t.auto ? ' · automatisch erstellt' : ''}</span>
-        <span class="tstand">${fortschritt(t)} / ${t.saetze.length}</span></button>
-      ${eigen ? `<button class="vweg" data-act="text-weg" data-id="${esc(t.id)}" aria-label="Text entfernen">✕</button>` : ''}</li>`;
-  }).join('') + '</ul>';
-}
 
 function zeigeUebersicht() {
   const gesamt = SAETZE.map(s => (stand.ueb[s.id] || '').trim()).filter(Boolean).join(' ');
-  oeffneBlatt(`${textListe()}<h2>${esc(TEXT.titel)}</h2><p class="leise">${esc(TEXT.untertitel || '')}</p>
+  oeffneBlatt(`<h2>${esc(TEXT.titel)}</h2><p class="leise">${esc(TEXT.untertitel || '')}</p>
     <ul class="uliste">${SAETZE.map((s, k) => {
       const f = stand.fort[s.id], anf = s.w.filter(x => !x.p).slice(0, 5).map(x => x.t).join(' ');
       const st = f?.fertig ? '✓' : f && Object.keys(f.g).length ? '…' : '';
@@ -679,6 +780,8 @@ function zeigeUebersicht() {
     <h3>Deine Übersetzung</h3>
     <p class="gesamt">${gesamt ? esc(gesamt) : '<span class="leise">Noch leer.</span>'}</p>
     <div class="knoepfe" style="margin-top:14px">
+      ${TEXT.fotos?.length ? `<button class="btn2" data-act="fotos" data-id="${esc(TEXT.id)}">Foto ansehen</button>` : ''}
+      <button class="btn2" data-act="zur-bibliothek">Alle Texte</button>
       <button class="btn2" data-act="reset-satz">Satz ${stand.satz + 1} neu beginnen</button>
       <button class="btn rechts" data-act="schliessen">Schließen</button></div>`);
 }
@@ -698,13 +801,13 @@ function uebernimm(quelle) {
   if (!/^[A-Za-z0-9_.~:@+-]+$/.test(t.id) || ALLE.some(x => x.id === t.id)) t.id = 'seite-' + Date.now().toString(36);
   t.saetze.forEach(s => { s.id = `${t.id}/${s.id}`; });   // Fortschritt je Text getrennt halten
   if (t.auto !== false) t.auto = true;
+  t.fotos = Array.isArray(t.fotos) ? t.fotos.filter(f => f && /^[A-Za-z0-9_-]{8,64}$/.test(f.id || '') && /^[A-Za-z0-9_-]{8,64}$/.test(f.thumb || f.id)).slice(0, 4) : [];
   const json = JSON.stringify(t);
   importRoh.push(json);
   try { Lager.speichereText(t.id, json, importRoh)?.catch?.(() => melde('Speichern im Konto fehlgeschlagen.')); }
   catch (_) { importRoh.pop(); return 'Der Speicher auf diesem Gerät ist voll. Entferne zuerst eine ältere Seite.'; }
   bereite(t); ALLE.push(t);
-  waehleText(t.id); neueSitzung();
-  stand.tab = 'text'; speichereAlles(); render(); window.scrollTo(0, 0);
+  oeffneText(t.id);
   showInfo('Neu in der Bibliothek: ' + TEXT.titel + ' – ' + SAETZE.length + ' Sätze', 4);
   return null;
 }
@@ -714,6 +817,8 @@ function entferneText(id) {
   if (!t || TEXTE.includes(t)) return;
   importRoh = importRoh.filter(roh => { try { return JSON.parse(roh).id !== id; } catch (_) { return false; } });
   Lager.loescheText(id, importRoh);
+  loescheFotos(t.fotos);
+  delete stand.zuletzt[id];
   ALLE.splice(ALLE.indexOf(t), 1);
   for (const s of t.saetze) for (const feld of ['fort', 'ueb', 'haken', 'alle', 'modus', 'dialog']) delete stand[feld][s.id];
   delete stand.pos[id];
@@ -764,7 +869,7 @@ function pruefe() {
 
 function wechsleSatz(k) {
   if (k < 0 || k >= SAETZE.length) return;
-  stand.satz = k; stand.pos[TEXT.id] = k; neueSitzung(); sitzung.satzbildOffen = null;
+  stand.satz = k; stand.pos[TEXT.id] = k; stand.zuletzt[TEXT.id] = Date.now(); neueSitzung(); sitzung.satzbildOffen = null;
   speichere(); render(); window.scrollTo(0, 0);
 }
 
@@ -801,13 +906,15 @@ document.addEventListener('click', e => {
     case 'vor': return wechsleSatz(stand.satz + 1);
     case 'uebersicht': return zeigeUebersicht();
     case 'springe': schliesseBlatt(); return wechsleSatz(Number(el.dataset.k));
-    case 'text':
-      waehleText(el.dataset.id); neueSitzung(); speichereAlles(); render();
-      window.scrollTo(0, 0); return zeigeUebersicht();
+    case 'oeffne': case 'text': return oeffneText(el.dataset.id);
+    case 'neue-seite': stand.tab = 'neu'; speichere(); render(); return window.scrollTo(0, 0);
+    case 'zur-bibliothek': schliesseBlatt(); stand.tab = 'bibliothek'; speichere(); render(); return window.scrollTo(0, 0);
+    case 'fotos': { const t = ALLE.find(x => x.id === el.dataset.id); return t && zeigeFotos(t.fotos, t.titel); }
+    case 'bild-zoom': return el.classList.toggle('gross');
     case 'text-weg':
       // Zweistufig: erst nachfragen, dann entfernen (confirm() gibt es in Web-Apps nicht zuverlässig)
-      if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Entfernen?'; el.classList.add('warnen'); return; }
-      entferneText(el.dataset.id); render(); return zeigeUebersicht();
+      if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Wirklich entfernen?'; el.classList.add('warnen'); return; }
+      entferneText(el.dataset.id); return render();
     case 'importieren': {
       const fehler = uebernimm($('import-feld').value);
       if (fehler) { const m = $('import-meldung'); m.innerHTML = fehler; m.hidden = false; }
@@ -908,6 +1015,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   if (e.target.id === 'ueb') { stand.ueb[satz().id] = e.target.value; speichere(); }
   if (e.target.id === 'sok-antwort') sitzung.sokAntwort = e.target.value;
+  if (e.target.id === 'suche') { bibSuche = e.target.value; $('regal').innerHTML = regalHtml(); }
 });
 document.addEventListener('toggle', e => {
   if (e.target.matches?.('details.satzbild') && gegliedert()) sitzung.satzbildOffen = e.target.open;
@@ -934,9 +1042,11 @@ async function starte() {
   geladen = true;
 
   sample = await use('sample');
+  assets = await use('assets');
   if (sample) {
     grenzen = await sample.limits().catch(() => null);
-    Werkstatt.init({ sample, grenzen, esc, $, melde, laden: () => werkstattRoh, speichern: speichereWerkstatt, uebernehmen: uebernimm });
+    Werkstatt.init({ sample, grenzen, esc, $, melde, laden: () => werkstattStand ?? werkstattRoh, speichern: speichereWerkstatt, uebernehmen: uebernimm,
+      speichereFotos, loescheFotos, zeigeFotos });
   }
   render();
 }

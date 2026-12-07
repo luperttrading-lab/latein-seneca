@@ -301,6 +301,44 @@ textarea:focus { outline: none; border-color: var(--akzent); }
 .datei { display: inline-block; cursor: pointer; }
 .datei input { display: block; margin-top: 6px; font-size: 13px; max-width: 100%; }
 
+/* Bibliothek */
+.bib { display: flex; flex-direction: column; gap: 12px; }
+.bibkopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bibkopf h2 { margin: 0; }
+.regal { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.tkarte { display: flex; flex-direction: column; background: var(--karte); border: 1px solid var(--linie); border-radius: 16px; overflow: hidden; }
+.tkarte.hier { border-color: var(--akzent); }
+.tkarte.arbeit { flex-direction: row; text-align: left; cursor: pointer; border-style: dashed; border-color: var(--od); padding: 0; font: inherit; color: inherit; }
+.toffnen { display: flex; gap: 12px; align-items: stretch; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; width: 100%; }
+.tbild { flex: none; width: 76px; min-height: 96px; background: var(--lehrer); display: grid; place-items: center; overflow: hidden; }
+.tbild img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tersatz { font-family: var(--serif); font-size: 15px; font-style: italic; color: var(--leise); padding: 6px; text-align: center; overflow-wrap: anywhere; }
+.tinfo { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 10px 0; flex: 1; min-width: 0; }
+.tkarte .ttitel { font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.25; }
+.tkarte.hier .ttitel { color: var(--akzent); }
+.tkarte .tunter { font-size: 13px; color: var(--leise); }
+.tbalken { height: 6px; border-radius: 3px; background: var(--linie); overflow: hidden; margin-top: 4px; }
+.tbalken i { display: block; height: 100%; background: var(--o); }
+.tkarte .tstand { font-size: 13px; color: var(--leise); font-variant-numeric: tabular-nums; }
+.tmarke { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--od); }
+.taktionen { display: flex; gap: 8px; justify-content: flex-end; padding: 0 10px 10px; }
+.taktionen:empty { display: none; }
+.vweg2.warnen { color: var(--p); border-color: var(--p); font-weight: 600; }
+.suche { width: 100%; border: 1.5px solid var(--linie); border-radius: 12px; padding: 10px 12px; font: 16px var(--sans); background: var(--karte); color: var(--text); }
+.bibleer { margin: 0; }
+.fotorahmen { overflow: auto; max-height: 70vh; border-radius: 10px; border: 1px solid var(--linie); margin-top: 8px; }
+.foto { display: block; width: 100%; cursor: zoom-in; }
+.foto.gross { width: 230%; max-width: none; cursor: zoom-out; }
+
+/* Fotoauswahl in „Neue Seite“ */
+.ws > .btn2.klein:first-child, main > .btn2.klein:first-child { align-self: flex-start; margin-bottom: 4px; }
+.btn:disabled, .btn2:disabled { opacity: .45; cursor: default; }
+.fotowahl { display: flex; flex-wrap: wrap; gap: 8px; }
+.ws .datei { position: relative; display: inline-flex; align-items: center; }
+.unsichtbar { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.einfuegen { border: 1.5px dashed var(--linie); border-radius: 12px; padding: 12px; font-size: 14px; color: var(--leise); background: var(--bg); min-height: 44px; -webkit-user-select: text; user-select: text; }
+.einfuegen:focus { outline: none; border-color: var(--akzent); }
+
 /* Methode & Vokabeln */
 h2 { font-family: var(--serif); font-size: 24px; margin: 8px 0 6px; }
 h3 { font-size: 17px; margin: 18px 0 6px; }
@@ -380,7 +418,7 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .nurpages a { color: var(--akzent); }
 
 </style>
-<script>const APP_VERSION = '2.3';</script>
+<script>const APP_VERSION = '3.0'; window.APP_KONFIG = {"name":"Seneca übersetzen","start":"text","beispiel":false};</script>
 </head>
 <body>
 <header class="kopf">
@@ -391,10 +429,10 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 <main id="haupt"></main>
 
 <nav class="tabs" id="tabs">
+  <button type="button" data-tab="bibliothek">Bibliothek</button>
   <button type="button" data-tab="text">Übersetzen</button>
-  <button type="button" data-tab="neu">Neue Seite</button>
-  <button type="button" data-tab="methode">Methode</button>
   <button type="button" data-tab="vokabeln">Vokabeln</button>
+  <button type="button" data-tab="methode">Methode</button>
 </nav>
 
 <div class="schleier" id="schleier" hidden></div>
@@ -1209,7 +1247,7 @@ window.Werkstatt = (() => {
   let st = leer(), fotos = [], vorschau = [], analyseLaeuft = false;
   const laufend = new Set();  // AbortController der laufenden Aufrufe
 
-  function leer() { return { autor: '', werk: '', stelle: '', unsicher: [], einheiten: [], phase: 1 }; }
+  function leer() { return { autor: '', werk: '', stelle: '', unsicher: [], einheiten: [], fotos: [], phase: 1 }; }
   const str = x => (typeof x === 'string' ? x.trim() : '');
   // Texte ohne Kapitel- und Abschnittszahlen (z. B. Lehrbuchtexte): laufende Nummer als Stelle
   const stelle = (e, i) => str(e.ref) || String(i + 1);
@@ -1294,9 +1332,15 @@ Antworte nur mit JSON in dieser Form:
       const a = await api.sample.json(promptErkennen(teile, fotos.length, roh || ''), opts);
       const einheiten = Array.isArray(a?.einheiten) ? a.einheiten.filter(e => e && typeof e.text === 'string' && e.text.trim()) : [];
       if (!einheiten.length) { status('ws-s1-status', a?.hinweis || 'Kein lateinischer Text erkannt. Bitte ein schärferes Foto wählen.'); return; }
+      const alteFotos = st.fotos || [];
       st = { ...leer(), autor: str(a.autor), werk: str(a.werk), stelle: str(a.stelle),
         unsicher: Array.isArray(a.unsicher) ? a.unsicher.map(String).slice(0, 20) : [],
         einheiten: einheiten.map((e, k) => ({ ref: str(e.ref) || String(k + 1), text: e.text.trim(), status: 'offen', satz: null, fehler: [] })), phase: 2 };
+      if (fotos.length && !roh) {
+        status('ws-s1-status', `${st.einheiten.length} Einheiten erkannt. Foto wird gespeichert …`);
+        api.loescheFotos(alteFotos);
+        st.fotos = await api.speichereFotos(fotos);
+      }
       sichere(); zeige();
       status('ws-s1-status', `${st.einheiten.length} Einheiten erkannt.`);
       api.$('ws-s2')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1411,6 +1455,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     return {
       id: `${slug}-${Date.now().toString(36)}`, autor: st.autor, titel, untertitel: st.stelle,
       auto: true, erstellt: new Date().toISOString().slice(0, 10),
+      fotos: st.fotos || [],
       saetze: st.einheiten.map(e => e.satz),
     };
   }
@@ -1423,13 +1468,19 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
   function html() {
     const esc = api.esc, foto = !!api.grenzen?.images;
     return `<div class="ws">
+    <button class="btn2 klein" data-tab="bibliothek" type="button">‹ Zur Bibliothek</button>
     <h2>Neue Seite</h2>
     <p class="leise">Aus dem Foto einer Buchseite wird eine neue Seite in deiner Bibliothek: Claude liest den lateinischen Text, du prüfst ihn, Claude analysiert Satz für Satz. Das kostet Claude-Nutzung aus deinem Konto, etwa eine Chat-Nachricht je Satz.</p>
 
     <section class="schritt" id="ws-s1">
       <h3><span class="nr">1</span>Foto der Buchseite</h3>
       <p class="leise">Gerade von oben, gut ausgeleuchtet, die ganze Seite im Bild. Bis zu zwei Seiten auf einmal. Übernommen wird nur der lateinische Text.</p>
-      ${foto ? `<label class="btn2 datei">Foto wählen<input type="file" id="ws-foto" accept="${esc((api.grenzen.images.mediaTypes || ['image/jpeg', 'image/png']).join(','))}" multiple></label>
+      ${foto ? `<div class="fotowahl">
+        <label class="btn datei">Foto auswählen<input type="file" id="ws-foto" class="unsichtbar" accept="image/*" multiple></label>
+        <label class="btn2 datei">Foto aufnehmen<input type="file" id="ws-kamera" class="unsichtbar" accept="image/*" capture="environment"></label>
+      </div>
+      <div class="einfuegen" id="ws-einfuegen" contenteditable="true" role="textbox" aria-label="Foto hier einfügen" spellcheck="false">
+        <b>Oder einfügen:</b> Foto in der Fotos-App über „Teilen → Kopieren“ kopieren, dann hier lange drücken → „Einsetzen“.</div>
       <div class="vorschau" id="ws-vorschau"></div>` : ''}
       <details ${foto ? '' : 'open'}><summary class="leise">${foto ? 'Ohne Foto: lateinischen Text einfügen' : 'Lateinischen Text einfügen'}</summary>
         <textarea id="ws-rohtext" class="latein" rows="5" placeholder="Vivere, Gallio frater, omnes beate volunt …"></textarea></details>
@@ -1439,6 +1490,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     <section class="schritt zu" id="ws-s2">
       <h3><span class="nr">2</span>Text prüfen</h3>
       <p class="leise">Vergleiche jede Einheit Wort für Wort mit dem Buch und korrigiere Lesefehler. Trag ein, wie der Text heißen soll.</p>
+      ${st.fotos?.length ? '<div class="knoepfe nur-offen"><button class="btn2 klein" data-w="foto-zeigen" type="button">Foto groß ansehen</button></div>' : ''}
       <div class="felder nur-offen">
         <label>Autor<input type="text" id="ws-autor" data-meta="autor"></label>
         <label>Werk / Lektion<input type="text" id="ws-werk" data-meta="werk"></label>
@@ -1519,10 +1571,28 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     $('ws-erkennen').disabled = !fotos.length && !($('ws-rohtext')?.value || '').trim();
   }
 
+  function zeigeVorschau() {
+    const v = api.$('ws-vorschau');
+    if (!v) return;
+    v.innerHTML = '';
+    // Frisch gewählte Fotos aus dem Gerät, sonst die schon gespeicherten der angefangenen Seite
+    const quellen = vorschau.length ? vorschau : (st.fotos || []).map(f => '/_blob/' + f.thumb);
+    for (const url of quellen) { const img = document.createElement('img'); img.alt = 'Vorschau der Buchseite'; img.src = url; v.append(img); }
+  }
+
+  function nimmFotos(dateien) {
+    const bilder = [...dateien].filter(f => f && /^image\//.test(f.type || 'image/'));
+    if (!bilder.length) return status('ws-s1-status', 'Das war kein Bild. Bitte ein Foto wählen oder einfügen.');
+    fotos = bilder.slice(0, 2);
+    vorschau.forEach(u => URL.revokeObjectURL(u));
+    vorschau = fotos.map(f => URL.createObjectURL(f));
+    status('ws-s1-status', fotos.length === 1 ? 'Foto bereit.' : '2 Fotos bereit.');
+    zeigeVorschau(); zeige();
+  }
+
   function render(el) {
     el.innerHTML = html();
-    const v = api.$('ws-vorschau');
-    if (v) for (const url of vorschau) { const img = document.createElement('img'); img.alt = 'Vorschau'; img.src = url; v.append(img); }
+    zeigeVorschau();
     zeige();
   }
 
@@ -1538,28 +1608,35 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       case 'stopp': for (const c of laufend) c.abort(); return;
       case 'weg': st.einheiten.splice(i, 1); sichere(); return zeige();
       case 'uebernehmen': {
-        const fehler = api.uebernehmen(textObjekt());
-        if (fehler) return status('ws-s4-status', fehler);
-        st = leer(); fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = [];
-        return sichere();
+        const t = textObjekt(), vorher = st;
+        st = leer(); sichere();                    // erst leeren, damit die Bibliothek die Seite nicht mehr „in Arbeit“ zeigt
+        const fehler = api.uebernehmen(t);
+        if (fehler) { st = vorher; sichere(); return status('ws-s4-status', fehler); }
+        fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = [];
+        return;
       }
+      case 'foto-zeigen': return api.zeigeFotos(st.fotos, st.werk || 'Neue Seite');
       case 'neu':
         if (el.dataset.sicher !== '1') {
           el.dataset.sicher = '1'; el.textContent = 'Wirklich alles verwerfen?';
           return status('ws-neu-status', 'Erneut tippen zum Bestätigen.');
         }
+        api.loescheFotos(st.fotos);
         st = leer(); fotos = []; vorschau.forEach(u => URL.revokeObjectURL(u)); vorschau = [];
         sichere(); render(el.closest('.ws').parentElement); return window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   });
   document.addEventListener('change', e => {
-    if (e.target.id !== 'ws-foto' || !api) return;
-    fotos = [...e.target.files].slice(0, 2);
-    vorschau.forEach(u => URL.revokeObjectURL(u));
-    vorschau = fotos.map(f => URL.createObjectURL(f));
-    const v = api.$('ws-vorschau'); v.innerHTML = '';
-    for (const url of vorschau) { const img = document.createElement('img'); img.alt = 'Vorschau'; img.src = url; v.append(img); }
-    zeige();
+    if (!api || !['ws-foto', 'ws-kamera'].includes(e.target.id) || !e.target.files.length) return;
+    nimmFotos(e.target.files);
+  });
+  // Einfügen aus der Zwischenablage (Fotos-App: Teilen → Kopieren, hier: lange drücken → Einsetzen)
+  document.addEventListener('paste', e => {
+    if (!api || !api.$('ws-s1')) return;
+    const dateien = [...(e.clipboardData?.items || [])].filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+    if (e.target.id === 'ws-einfuegen' || dateien.length) e.preventDefault();
+    if (dateien.length) nimmFotos(dateien);
+    else if (e.target.id === 'ws-einfuegen') status('ws-s1-status', 'In der Zwischenablage ist kein Bild. Kopiere zuerst das Foto.');
   });
   document.addEventListener('input', e => {
     if (!api || !e.target.closest('.ws')) return;
@@ -1585,7 +1662,13 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     if (st.einheiten.length && st.einheiten.every(e => e.status === 'fertig')) st.phase = 4;
   }
 
-  return { init, render, laeuft: () => analyseLaeuft };
+  // Für die Bibliothek: die angefangene Seite (oder null)
+  function inArbeit() {
+    if (!st.einheiten.length) return null;
+    return { werk: st.werk, stelle: st.stelle, fotos: st.fotos || [], n: st.einheiten.length, fertig: st.einheiten.filter(e => e.status === 'fertig').length, text: st.einheiten[0].text };
+  }
+
+  return { init, render, inArbeit, laeuft: () => analyseLaeuft };
 })();
 
 'use strict';
@@ -1595,6 +1678,8 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
 
 // Die Fassung in claude.ai – von der Pages-Fassung aus verlinkt
 const ARTEFAKT = 'https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx';
+// Fassung: Name, Startansicht, eingebauter Text als Beispiel – setzt tools/baue_artefakt.mjs über window.APP_KONFIG
+const KONFIG = Object.assign({ name: 'Seneca übersetzen', start: 'text', beispiel: false }, window.APP_KONFIG || {});
 
 const ROLLEN = { P: 'Prädikat', S: 'Subjekt', O: 'Objekt / Ergänzung', A: 'Adverbiale', T: 'Attribut', K: 'Konnektor / Einleitewort', V: 'Anrede' };
 // Legende: jede Rolle so gezeigt, wie sie im Text aussieht (Klasse, Beschriftung)
@@ -1653,7 +1738,7 @@ function bereite(text) {
 // Im Konto liegt alles unter data/users/<id>/ – privat, auf jedem Gerät gleich. Auf dem Gerät unter seneca.*.
 const use = n => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n) : Promise.resolve(null));
 const klon = x => (x == null ? x : JSON.parse(JSON.stringify(x)));
-let db = null, uid = null, sample = null, grenzen = null, geladen = false;
+let db = null, uid = null, sample = null, grenzen = null, assets = null, geladen = false;
 
 const Lager = {
   art: 'geraet',
@@ -1705,7 +1790,7 @@ let TEXT = null, SAETZE = [];
 
 // ───────────────────────────── Zustand
 function neuerStand() {
-  return { text: null, pos: {}, satz: 0, tab: 'text', modus: {}, fort: {}, ueb: {}, haken: {}, vok: {}, alle: {}, dialog: {} };
+  return { text: null, pos: {}, satz: 0, tab: KONFIG.start, modus: {}, fort: {}, ueb: {}, haken: {}, vok: {}, alle: {}, dialog: {}, zuletzt: {} };
 }
 let stand = neuerStand();
 
@@ -2188,7 +2273,7 @@ function renderAbfrage() {
 function renderNeu() {
   if (sample) return Werkstatt.render($('haupt'));
   // Ohne Claude (GitHub Pages): auf die Fassung in claude.ai verweisen, Einfügen bleibt als Weg
-  $('haupt').innerHTML = `<h2>Neue Seite</h2>
+  $('haupt').innerHTML = `<button class="btn2 klein" data-tab="bibliothek" type="button">‹ Zur Bibliothek</button><h2>Neue Seite</h2>
     <p>Fotos von Buchseiten analysiert die App nur in claude.ai – dort gehört Claude zur App. <a href="${ARTEFAKT}" target="_blank" rel="noopener">Seneca übersetzen in claude.ai öffnen</a></p>
     <div class="karte nurpages"><h3 style="margin-top:0">Seite einfügen</h3>
       <p class="leise">Hast du anderswo eine fertig analysierte Seite als Text, füge sie hier ein.</p>
@@ -2200,13 +2285,122 @@ function renderNeu() {
 
 function render() {
   if (!geladen) { $('haupt').innerHTML = '<p class="lade">Dein Stand wird geladen …</p>'; return; }
-  $('autor').textContent = TEXT.autor || '';
-  $('schrift').textContent = TEXT.titel;
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('an', b.dataset.tab === stand.tab));
+  const imText = stand.tab === 'text';
+  $('autor').textContent = imText ? (TEXT.autor || '') : KONFIG.name;
+  $('schrift').textContent = imText ? TEXT.titel : '';
+  const reiter = stand.tab === 'neu' ? 'bibliothek' : stand.tab;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('an', b.dataset.tab === reiter));
   if (stand.tab === 'methode') renderMethode();
   else if (stand.tab === 'vokabeln') renderVokabeln();
   else if (stand.tab === 'neu') renderNeu();
+  else if (stand.tab === 'bibliothek') renderBibliothek();
   else renderText();
+}
+
+// ───────────────────────────── Bibliothek: alle Texte mit Foto, Fortschritt, zuletzt benutzt
+let bibSuche = '';
+const datum = ms => ms ? new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+
+function marke(t) {
+  if (TEXTE.includes(t)) return KONFIG.beispiel ? 'Beispiel · von Hand geprüft' : 'von Hand geprüft';
+  return t.auto ? 'automatisch erstellt' : '';
+}
+
+function bildHtml(fotos, erstesWort) {
+  const f = (fotos || [])[0];
+  return f ? `<img src="/_blob/${esc(f.thumb || f.id)}" alt="" loading="lazy">` : `<span class="tersatz">${esc(erstesWort || '')}</span>`;
+}
+
+function karteHtml(t) {
+  const n = t.saetze.length, fertig = fortschritt(t), proz = Math.round(100 * fertig / n);
+  const zuletzt = stand.zuletzt[t.id], erstes = t.saetze[0]?.w.find(x => !x.p)?.t;
+  const eigen = !TEXTE.includes(t);
+  return `<li class="tkarte ${t.id === TEXT.id ? 'hier' : ''}">
+    <button class="toffnen" data-act="oeffne" data-id="${esc(t.id)}">
+      <span class="tbild">${bildHtml(t.fotos, erstes)}</span>
+      <span class="tinfo">
+        <span class="ttitel">${esc(t.titel)}</span>
+        <span class="tunter">${esc([t.untertitel, t.autor].filter(Boolean).join(' · '))}</span>
+        <span class="tbalken" aria-hidden="true"><i style="width:${proz}%"></i></span>
+        <span class="tstand">${fertig} von ${n} Sätzen${zuletzt ? ' · zuletzt ' + datum(zuletzt) : t.erstellt ? ' · neu seit ' + esc(t.erstellt.split('-').reverse().join('.')) : ''}</span>
+        ${marke(t) ? `<span class="tmarke">${esc(marke(t))}</span>` : ''}
+      </span>
+    </button>
+    <div class="taktionen">
+      ${t.fotos?.length ? `<button class="btn2 klein" data-act="fotos" data-id="${esc(t.id)}">Foto</button>` : ''}
+      ${eigen ? `<button class="btn2 klein vweg2" data-act="text-weg" data-id="${esc(t.id)}">Entfernen</button>` : ''}
+    </div></li>`;
+}
+
+function regalHtml() {
+  const q = bibSuche.trim().toLowerCase();
+  const passt = t => !q || [t.titel, t.untertitel, t.autor].some(x => (x || '').toLowerCase().includes(q)) ||
+    t.saetze.some(s => s.w.some(x => !x.p && x.t.toLowerCase().startsWith(q)));
+  const liste = ALLE.filter(passt).sort((a, b) => (stand.zuletzt[b.id] || Date.parse(b.erstellt || 0) || 0) - (stand.zuletzt[a.id] || Date.parse(a.erstellt || 0) || 0));
+  return liste.length ? liste.map(karteHtml).join('') : '<li class="leise">Kein Text passt zur Suche.</li>';
+}
+
+function renderBibliothek() {
+  const arbeit = sample ? Werkstatt.inArbeit() : null;
+  $('haupt').innerHTML = `<div class="bib">
+    <div class="bibkopf"><h2>Deine Texte</h2>
+      <button class="btn" data-act="neue-seite">${sample ? '+ Neue Seite aus Foto' : '+ Seite einfügen'}</button></div>
+    ${arbeit ? `<button class="tkarte arbeit" data-act="neue-seite">
+      <span class="tbild">${bildHtml(arbeit.fotos, arbeit.text.split(' ')[0])}</span>
+      <span class="tinfo"><span class="tmarke">In Arbeit</span><span class="ttitel">${esc(arbeit.werk || 'Neue Seite')}</span>
+        <span class="tunter">${esc(arbeit.stelle || '')}</span>
+        <span class="tstand">${arbeit.fertig} von ${arbeit.n} Sätzen analysiert – weitermachen</span></span></button>` : ''}
+    ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel, Lektion oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
+    <ul class="regal" id="regal">${regalHtml()}</ul>
+    ${ALLE.length < 2 && !arbeit ? `<p class="leise bibleer">${sample
+      ? 'Fotografiere eine Seite aus deinem Lehrbuch oder einer Lektüre: Claude liest den lateinischen Text, du prüfst ihn, dann übersetzt du Satz für Satz – mit derselben Methode wie im Beispiel.'
+      : 'Neue Seiten per Foto gibt es in der Fassung in claude.ai.'}</p>` : ''}
+  </div>`;
+}
+
+function oeffneText(id) {
+  waehleText(id); neueSitzung();
+  stand.tab = 'text'; stand.zuletzt[TEXT.id] = Date.now();
+  speichereAlles(); render(); window.scrollTo(0, 0);
+}
+
+// ───────────────────────────── Fotos: verkleinert als Asset gespeichert, Vorschau und Großansicht
+function verkleinere(datei, max, qualitaet) {
+  return new Promise((ok, nein) => {
+    const url = URL.createObjectURL(datei), img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => (b ? ok(b) : nein(new Error('leer'))), 'image/jpeg', qualitaet);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); nein(new Error('format')); };
+    img.src = url;
+  });
+}
+async function speichereFotos(dateien) {
+  if (!assets || !dateien?.length) return [];
+  const aus = [];
+  for (const f of dateien) {
+    try {
+      const gross = await assets.upload(await verkleinere(f, 2000, 0.85), { type: 'image/jpeg' });
+      const klein = await assets.upload(await verkleinere(f, 360, 0.8), { type: 'image/jpeg' });
+      aus.push({ id: gross.id, thumb: klein.id });
+    } catch (_) { melde('Das Foto konnte nicht gespeichert werden. Der Text bleibt trotzdem.'); }
+  }
+  return aus;
+}
+// Nur auf ausdrückliche Handlung (Text entfernen, angefangene Seite verwerfen)
+function loescheFotos(liste) {
+  if (!assets) return;
+  for (const f of liste || []) for (const id of [f.id, f.thumb]) if (id) assets.delete(id).catch(() => {});
+}
+function zeigeFotos(fotos, titel) {
+  oeffneBlatt(`<h2>${esc(titel || 'Foto')}</h2><p class="leise">Tippe aufs Bild, um es zu vergrößern.</p>` +
+    (fotos || []).map(f => `<div class="fotorahmen"><img class="foto" src="/_blob/${esc(f.id)}" alt="Foto der Buchseite" data-act="bild-zoom"></div>`).join('') +
+    '<button class="btn voll" data-act="schliessen" style="margin-top:10px">Schließen</button>');
 }
 
 // ───────────────────────────── Blatt (Wortkarte, Übersicht)
@@ -2247,20 +2441,10 @@ function zeigeWort(i) {
 function fortschritt(t) {
   return t.saetze.filter(s => stand.fort[s.id]?.fertig).length;
 }
-function textListe() {
-  if (ALLE.length < 2) return '';
-  return '<h3>Deine Texte</h3><ul class="tliste">' + ALLE.map(t => {
-    const hier = t.id === TEXT.id, eigen = !TEXTE.includes(t);
-    return `<li class="${hier ? 'hier' : ''}"><button class="twahl" data-act="text" data-id="${esc(t.id)}">
-        <span class="ttitel">${esc(t.titel)}</span><span class="tunter">${esc(t.untertitel || '')}${t.auto ? ' · automatisch erstellt' : ''}</span>
-        <span class="tstand">${fortschritt(t)} / ${t.saetze.length}</span></button>
-      ${eigen ? `<button class="vweg" data-act="text-weg" data-id="${esc(t.id)}" aria-label="Text entfernen">✕</button>` : ''}</li>`;
-  }).join('') + '</ul>';
-}
 
 function zeigeUebersicht() {
   const gesamt = SAETZE.map(s => (stand.ueb[s.id] || '').trim()).filter(Boolean).join(' ');
-  oeffneBlatt(`${textListe()}<h2>${esc(TEXT.titel)}</h2><p class="leise">${esc(TEXT.untertitel || '')}</p>
+  oeffneBlatt(`<h2>${esc(TEXT.titel)}</h2><p class="leise">${esc(TEXT.untertitel || '')}</p>
     <ul class="uliste">${SAETZE.map((s, k) => {
       const f = stand.fort[s.id], anf = s.w.filter(x => !x.p).slice(0, 5).map(x => x.t).join(' ');
       const st = f?.fertig ? '✓' : f && Object.keys(f.g).length ? '…' : '';
@@ -2269,6 +2453,8 @@ function zeigeUebersicht() {
     <h3>Deine Übersetzung</h3>
     <p class="gesamt">${gesamt ? esc(gesamt) : '<span class="leise">Noch leer.</span>'}</p>
     <div class="knoepfe" style="margin-top:14px">
+      ${TEXT.fotos?.length ? `<button class="btn2" data-act="fotos" data-id="${esc(TEXT.id)}">Foto ansehen</button>` : ''}
+      <button class="btn2" data-act="zur-bibliothek">Alle Texte</button>
       <button class="btn2" data-act="reset-satz">Satz ${stand.satz + 1} neu beginnen</button>
       <button class="btn rechts" data-act="schliessen">Schließen</button></div>`);
 }
@@ -2288,13 +2474,13 @@ function uebernimm(quelle) {
   if (!/^[A-Za-z0-9_.~:@+-]+$/.test(t.id) || ALLE.some(x => x.id === t.id)) t.id = 'seite-' + Date.now().toString(36);
   t.saetze.forEach(s => { s.id = `${t.id}/${s.id}`; });   // Fortschritt je Text getrennt halten
   if (t.auto !== false) t.auto = true;
+  t.fotos = Array.isArray(t.fotos) ? t.fotos.filter(f => f && /^[A-Za-z0-9_-]{8,64}$/.test(f.id || '') && /^[A-Za-z0-9_-]{8,64}$/.test(f.thumb || f.id)).slice(0, 4) : [];
   const json = JSON.stringify(t);
   importRoh.push(json);
   try { Lager.speichereText(t.id, json, importRoh)?.catch?.(() => melde('Speichern im Konto fehlgeschlagen.')); }
   catch (_) { importRoh.pop(); return 'Der Speicher auf diesem Gerät ist voll. Entferne zuerst eine ältere Seite.'; }
   bereite(t); ALLE.push(t);
-  waehleText(t.id); neueSitzung();
-  stand.tab = 'text'; speichereAlles(); render(); window.scrollTo(0, 0);
+  oeffneText(t.id);
   showInfo('Neu in der Bibliothek: ' + TEXT.titel + ' – ' + SAETZE.length + ' Sätze', 4);
   return null;
 }
@@ -2304,6 +2490,8 @@ function entferneText(id) {
   if (!t || TEXTE.includes(t)) return;
   importRoh = importRoh.filter(roh => { try { return JSON.parse(roh).id !== id; } catch (_) { return false; } });
   Lager.loescheText(id, importRoh);
+  loescheFotos(t.fotos);
+  delete stand.zuletzt[id];
   ALLE.splice(ALLE.indexOf(t), 1);
   for (const s of t.saetze) for (const feld of ['fort', 'ueb', 'haken', 'alle', 'modus', 'dialog']) delete stand[feld][s.id];
   delete stand.pos[id];
@@ -2354,7 +2542,7 @@ function pruefe() {
 
 function wechsleSatz(k) {
   if (k < 0 || k >= SAETZE.length) return;
-  stand.satz = k; stand.pos[TEXT.id] = k; neueSitzung(); sitzung.satzbildOffen = null;
+  stand.satz = k; stand.pos[TEXT.id] = k; stand.zuletzt[TEXT.id] = Date.now(); neueSitzung(); sitzung.satzbildOffen = null;
   speichere(); render(); window.scrollTo(0, 0);
 }
 
@@ -2391,13 +2579,15 @@ document.addEventListener('click', e => {
     case 'vor': return wechsleSatz(stand.satz + 1);
     case 'uebersicht': return zeigeUebersicht();
     case 'springe': schliesseBlatt(); return wechsleSatz(Number(el.dataset.k));
-    case 'text':
-      waehleText(el.dataset.id); neueSitzung(); speichereAlles(); render();
-      window.scrollTo(0, 0); return zeigeUebersicht();
+    case 'oeffne': case 'text': return oeffneText(el.dataset.id);
+    case 'neue-seite': stand.tab = 'neu'; speichere(); render(); return window.scrollTo(0, 0);
+    case 'zur-bibliothek': schliesseBlatt(); stand.tab = 'bibliothek'; speichere(); render(); return window.scrollTo(0, 0);
+    case 'fotos': { const t = ALLE.find(x => x.id === el.dataset.id); return t && zeigeFotos(t.fotos, t.titel); }
+    case 'bild-zoom': return el.classList.toggle('gross');
     case 'text-weg':
       // Zweistufig: erst nachfragen, dann entfernen (confirm() gibt es in Web-Apps nicht zuverlässig)
-      if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Entfernen?'; el.classList.add('warnen'); return; }
-      entferneText(el.dataset.id); render(); return zeigeUebersicht();
+      if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Wirklich entfernen?'; el.classList.add('warnen'); return; }
+      entferneText(el.dataset.id); return render();
     case 'importieren': {
       const fehler = uebernimm($('import-feld').value);
       if (fehler) { const m = $('import-meldung'); m.innerHTML = fehler; m.hidden = false; }
@@ -2498,6 +2688,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   if (e.target.id === 'ueb') { stand.ueb[satz().id] = e.target.value; speichere(); }
   if (e.target.id === 'sok-antwort') sitzung.sokAntwort = e.target.value;
+  if (e.target.id === 'suche') { bibSuche = e.target.value; $('regal').innerHTML = regalHtml(); }
 });
 document.addEventListener('toggle', e => {
   if (e.target.matches?.('details.satzbild') && gegliedert()) sitzung.satzbildOffen = e.target.open;
@@ -2524,9 +2715,11 @@ async function starte() {
   geladen = true;
 
   sample = await use('sample');
+  assets = await use('assets');
   if (sample) {
     grenzen = await sample.limits().catch(() => null);
-    Werkstatt.init({ sample, grenzen, esc, $, melde, laden: () => werkstattRoh, speichern: speichereWerkstatt, uebernehmen: uebernimm });
+    Werkstatt.init({ sample, grenzen, esc, $, melde, laden: () => werkstattStand ?? werkstattRoh, speichern: speichereWerkstatt, uebernehmen: uebernimm,
+      speichereFotos, loescheFotos, zeigeFotos });
   }
   render();
 }

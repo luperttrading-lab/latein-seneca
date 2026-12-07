@@ -13,6 +13,7 @@ const pw = await import('playwright').catch(() =>
 const chromium = pw.chromium || pw.default.chromium;
 
 const wurzel = new URL('..', import.meta.url).pathname;
+const FASSUNG = process.env.FASSUNG || 'seneca';      // seneca | latein
 const bilder = process.argv[2];
 const ctx = {};
 vm.runInNewContext(readFileSync(join(wurzel, 'daten.js'), 'utf8') + '\nthis.TEXTE = TEXTE;', ctx);
@@ -24,7 +25,7 @@ const geruest = html => `<!doctype html><html><head><meta charset="utf-8"><meta 
 const server = createServer(async (req, res) => {
   try {
     res.writeHead(200, { 'content-type': 'text/html' });
-    const html = await readFile(join(wurzel, 'artefakt/seneca.html'), 'utf8');
+    const html = await readFile(join(wurzel, `artefakt/${FASSUNG}.html`), 'utf8');
     res.end(/^<!DOCTYPE/i.test(html) ? html : geruest(html));
   } catch { res.writeHead(404); res.end(); }
 }).listen(0);
@@ -84,7 +85,13 @@ await seite.addInitScript(({ SAETZE, einheiten }) => {
   const db = { doc: p => { if (p.split('/').length % 2) throw new TypeError('Dokumentpfad braucht gerade Segmentzahl: ' + p); return docRef(p); },
     collection: p => { if (p.split('/').length % 2 === 0) throw new TypeError('Sammlungspfad braucht ungerade Segmentzahl: ' + p); return colRef(p); } };
   const user = { id: async () => 'u_test', isOwner: async () => true };
-  window.claude = { use: async n => ({ sample: fake, db, user })[n] || null };
+  const hoch = window.__assets = [], weg = window.__geloescht = [];
+  const assets = {
+    upload: async (blob, o) => { const id = 'a' + Math.random().toString(36).slice(2, 12).padEnd(10, 'x'); hoch.push({ id, size: blob.size, type: o?.type }); return { id, url: '/_blob/' + id, sizeBytes: blob.size, contentType: o?.type || blob.type }; },
+    delete: async id => { weg.push(id); return { deleted: true }; },
+    list: async () => ({ assets: [], usage: {} }),
+  };
+  window.claude = { use: async n => ({ sample: fake, db, user, assets })[n] || null };
 }, { SAETZE, einheiten });
 
 process.on('uncaughtException', async e => {
@@ -95,8 +102,17 @@ process.on('uncaughtException', async e => {
 });
 process.on('unhandledRejection', e => { console.log('ABBRUCH:', String(e?.message || e).split('\n')[0]); if (fehler.length) console.log('FEHLER BISHER:\n' + fehler.join('\n')); process.exit(1); });
 const geladen = () => seite.waitForFunction(() => !document.querySelector('.lade') && document.getElementById('haupt').children.length > 0);
+const neueSeite = async () => { await seite.click('[data-tab=bibliothek]'); await seite.click('[data-act=neue-seite]'); await seite.waitForSelector('#ws-s1'); };
 await seite.goto(url);
 await geladen();
+if (FASSUNG === 'latein') {
+  // Start in der Bibliothek: nur das Beispiel, App-Name im Kopf
+  pruefe((await seite.locator('#autor').innerText()) === 'Latein Satz für Satz', 'Latein: App-Name im Kopf fehlt');
+  pruefe(await seite.locator('.regal .tkarte').count() === 1, 'Latein: Bibliothek sollte nur das Beispiel zeigen');
+  pruefe((await seite.locator('.regal .tmarke').innerText()).toLowerCase().includes('beispiel'), 'Latein: Beispiel nicht markiert');
+  if (bilder) await seite.screenshot({ path: `${bilder}/l0-bibliothek.png` });
+  await seite.click('.regal [data-act=oeffne]');
+}
 pruefe((await seite.locator('.mitte').innerText()).includes('von 8'), 'Eingebauter Text nicht aktiv');
 await seite.click('[data-act=intro-weg]');
 
@@ -138,16 +154,29 @@ await seite.click('[data-act=modus][data-m=gefuehrt]');
 await seite.click('[data-act=vor]');                          // Fortschritt im eingebauten Text: Satz 2
 await seite.waitForFunction(() => window.__schreibe.some(p => p.endsWith('/stand')), null, { timeout: 5000 }).catch(() => fehler.push('Stand wurde nicht ins Konto geschrieben'));
 
-// Neue Seite: Foto → erkennen
-await seite.click('[data-tab=neu]');
-await seite.waitForSelector('#ws-foto');
+// Neue Seite: erst Einfügen aus der Zwischenablage, dann Foto → erkennen
+await neueSeite();
+await seite.evaluate(async () => {
+  const blob = await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==')).blob();
+  const dt = new DataTransfer(); dt.items.add(new File([blob], 'kopie.png', { type: 'image/png' }));
+  document.getElementById('ws-einfuegen').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+});
+pruefe((await seite.locator('#ws-s1-status').innerText()).includes('Foto bereit'), 'Einfügen: eingefügtes Foto nicht angenommen');
+pruefe(await seite.locator('#ws-vorschau img').count() === 1, 'Einfügen: Vorschau fehlt');
 await seite.setInputFiles('#ws-foto', join(wurzel, 'icon-512.png'));
 await seite.click('#ws-erkennen');
 await seite.waitForSelector('#ws-einheiten .einheit');
 pruefe(await seite.locator('#ws-einheiten .einheit').count() === 3, 'Werkstatt: 3 Einheiten erwartet');
 pruefe(await seite.evaluate(() => window.__aufrufe[0]?.bilder) === 3, 'Werkstatt: Foto sollte in 3 Streifen gehen');
 pruefe((await seite.locator('#ws-unsicher').innerText()).includes('inpellit'), 'Werkstatt: Unsicher-Hinweis fehlt');
+pruefe(await seite.evaluate(() => window.__assets.length) === 2, 'Fotos: Bild und Vorschaubild sollten gespeichert sein');
 if (bilder) await seite.screenshot({ path: `${bilder}/n1-pruefen.png` });
+// Angefangene Seite steht als Karte in der Bibliothek
+await seite.click('[data-tab=bibliothek]');
+pruefe(await seite.locator('.tkarte.arbeit').count() === 1, 'Bibliothek: angefangene Seite fehlt');
+pruefe((await seite.locator('.tkarte.arbeit img').getAttribute('src') || '').startsWith('/_blob/'), 'Bibliothek: Vorschaubild der angefangenen Seite fehlt');
+await seite.click('.tkarte.arbeit');
+await seite.waitForSelector('#ws-analysieren');
 
 // Analyse mit einer Nachbesserung
 await seite.click('#ws-analysieren');
@@ -163,7 +192,7 @@ await seite.waitForFunction(() => { const d = JSON.parse(sessionStorage.getItem(
   .catch(() => fehler.push('Werkstatt-Stand (Phase 4) wurde nicht ins Konto geschrieben'));
 await seite.reload();
 await geladen();
-pruefe(await seite.locator('#tabs button.an').innerText() === 'Neue Seite', 'Reiter nach Neuladen nicht gemerkt');
+pruefe(await seite.locator('#tabs button.an').innerText() === 'Bibliothek', 'Reiter nach Neuladen nicht gemerkt');
 await seite.waitForSelector('#ws-uebernehmen');
 pruefe(!(await seite.locator('#ws-uebernehmen').isDisabled()), 'Werkstatt: Stand nach Neuladen verloren');
 
@@ -182,31 +211,35 @@ await seite.waitForFunction(() => window.__schreibe.some(p => p.includes('/bibli
 await seite.reload();
 await geladen();
 pruefe((await seite.locator('.mitte').innerText()).includes('von 3'), 'App: neuer Text nach Neuladen nicht aktiv');
-await seite.click('[data-act=uebersicht]');
-await seite.waitForSelector('.blatt.an');
-pruefe(await seite.locator('.tliste li').count() === 2, 'App: Textliste sollte 2 Texte zeigen');
-if (bilder) await seite.screenshot({ path: `${bilder}/n4-texte.png` });
-await seite.locator('.tliste [data-act=text]').first().click();
+await seite.click('[data-tab=bibliothek]');
+pruefe(await seite.locator('.regal .tkarte').count() === 2, 'Bibliothek: 2 Texte erwartet');
+pruefe(await seite.locator('.regal .tkarte').first().locator('.ttitel').innerText() === 'De vita beata', 'Bibliothek: zuletzt benutzter Text sollte oben stehen');
+pruefe((await seite.locator('.regal .tkarte').first().locator('img').getAttribute('src') || '').startsWith('/_blob/'), 'Bibliothek: Vorschaubild fehlt');
+pruefe((await seite.locator('.regal .tkarte').first().innerText()).toLowerCase().includes('automatisch erstellt'), 'Bibliothek: Marke fehlt');
+if (bilder) await seite.screenshot({ path: `${bilder}/n4-bibliothek.png` });
+await seite.locator('.regal [data-act=fotos]').first().click();
+await seite.waitForSelector('.blatt.an .foto');
+pruefe((await seite.locator('.blatt .foto').getAttribute('src') || '').startsWith('/_blob/'), 'Foto: Großansicht fehlt');
 await seite.click('.blatt [data-act=schliessen]');
+await seite.waitForTimeout(350);
+await seite.locator('.regal [data-act=oeffne]').nth(1).click();
 pruefe((await seite.locator('.mitte').innerText()).includes('Satz 2 von 8'), 'App: Position im eingebauten Text verloren');
-await seite.click('[data-tab=neu]');
-await seite.waitForSelector('#ws-s1');
+await neueSeite();
 pruefe(await seite.locator('#ws-s2.zu').count() === 1, 'Werkstatt: nach Übernahme nicht zurückgesetzt');
 
-// Text entfernen (zweistufig)
-await seite.click('[data-tab=text]');
-await seite.click('[data-act=uebersicht]');
-await seite.locator('[data-act=text-weg]').click();
-await seite.locator('[data-act=text-weg]').click();
-pruefe(await seite.locator('.tliste li').count() === 0, 'App: Text nicht entfernt');
+// Text entfernen (zweistufig) – mit seinen Fotos
+await seite.click('[data-tab=bibliothek]');
+await seite.locator('.regal [data-act=text-weg]').click();
+await seite.locator('.regal [data-act=text-weg]').click();
+pruefe(await seite.locator('.regal .tkarte').count() === 1, 'App: Text nicht entfernt');
+pruefe(await seite.evaluate(() => window.__geloescht.length) === 2, 'App: Fotos des Textes nicht gelöscht');
 pruefe(await seite.evaluate(() => !Object.keys(JSON.parse(sessionStorage.getItem('fakedb'))).some(k => k.includes('/texte/'))), 'App: Textdokument nicht aus dem Konto gelöscht');
 
 // Dunkelmodus
 await seite.emulateMedia({ colorScheme: 'dark' });
-await seite.click('.blatt [data-act=schliessen]');
-await seite.click('[data-tab=neu]');
+await neueSeite();
 if (bilder) await seite.screenshot({ path: `${bilder}/n5-dunkel.png` });
 
 await browser.close(); server.close();
 if (fehler.length) { console.log('FEHLER:\n' + fehler.join('\n')); process.exit(1); }
-console.log('ok: Artefakt – Werkstatt, Bibliothek und Konto ohne Fehler');
+console.log(`ok: Artefakt ${FASSUNG} – Werkstatt, Bibliothek, Fotos und Konto ohne Fehler`);

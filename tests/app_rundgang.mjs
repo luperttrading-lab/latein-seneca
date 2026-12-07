@@ -131,7 +131,8 @@ await seite.click('[data-tab=text]');
 pruefe((await seite.locator('.mitte').innerText()).includes('Satz 8'), 'Stand nach Neuladen verloren');
 
 // Neue Seite (ohne Claude): Verweis auf claude.ai und Einfügen
-await seite.click('[data-tab=neu]');
+await seite.click('[data-tab=bibliothek]');
+await seite.click('[data-act=neue-seite]');
 pruefe((await seite.locator('#haupt').innerText()).includes('claude.ai'), 'Neue Seite: Verweis auf claude.ai fehlt');
 await seite.fill('#import-feld', '{"kaputt": true');
 await seite.click('[data-act=importieren]');

@@ -13,18 +13,22 @@ Eingebaut: Seneca, *De vita beata* 1,1–2 (von Hand analysiert). Weitere Seiten
   analysiert Satz für Satz → die Seite liegt in deiner Bibliothek. Solche Seiten sind als
   „automatisch erstellt“ gekennzeichnet: formal geprüft, inhaltlich nicht.
 
-## Zwei Fassungen aus denselben Dateien
+## Drei Fassungen aus denselben Dateien
 
-| | claude.ai (Artefakt) | GitHub Pages |
-|---|---|---|
-| Link | https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx | https://luperttrading-lab.github.io/latein-seneca/ |
-| Stand | im Claude-Konto, auf jedem Gerät gleich (`db`, privat unter `data/users/<id>/`) | im Browser des Geräts (localStorage) |
-| Neue Seiten | per Foto, in der App (Claude über das eigene Konto) | nur per Einfügen einer fertigen Seite |
-| Offline | nein | ja (Service Worker) |
+| | **Latein Satz für Satz** (claude.ai) | Seneca übersetzen (claude.ai) | GitHub Pages |
+|---|---|---|---|
+| Link | https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz | https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx | https://luperttrading-lab.github.io/latein-seneca/ |
+| Start | Bibliothek, Seneca als Beispiel | Übersetzen | Übersetzen |
+| Fotos | gespeichert (`assets`), in der Bibliothek als Vorschau, groß ansehbar | ebenso | – |
+| Stand | im Claude-Konto, privat (`db`, `data/users/<id>/`) | ebenso, eigener Speicher | im Browser des Geräts (localStorage) |
+| Neue Seiten | Foto auswählen, aufnehmen oder einfügen; Claude über das eigene Konto | ebenso | nur Einfügen einer fertigen Seite |
+| Offline | nein | nein | ja (Service Worker) |
 
-Die Artefakt-Fassung ist die Hauptfassung. `node tools/baue_artefakt.mjs` baut sie als eine Datei
-(`artefakt/seneca.html`) aus `index.html`, `style.css`, `pruefung.js`, `daten.js`, `werkstatt.js`
-und `app.js`; veröffentlicht wird sie mit den Fähigkeiten `sample` (mit Bildern), `db` und `user`.
+`node tools/baue_artefakt.mjs` baut beide claude.ai-Fassungen als je ein vollständiges HTML-Dokument
+(`artefakt/latein.html`, `artefakt/seneca.html`) aus `index.html`, `style.css`, `pruefung.js`,
+`daten.js`, `werkstatt.js` und `app.js`; Name und Startansicht setzt `window.APP_KONFIG`.
+Fähigkeiten: `sample` (mit Bildern), `db`, `user`, `assets`. Lehrbuchtexte und Fotos liegen nur
+im privaten Konto-Speicher, nie im (öffentlichen) Repo.
 
 ## Vokabeln zum Anhören
 
@@ -48,7 +52,8 @@ Liegt als eigene App im Repo `luperttrading-lab/vokabeln`: https://luperttrading
 ```
 node tests/pruefe_daten.mjs          # alle Verweise und Pflichtfelder in daten.js
 node tests/app_rundgang.mjs          # Pages-Fassung: Klick-Rundgang im Handy-Format (Playwright)
-node tools/baue_artefakt.mjs && node tests/werkstatt_rundgang.mjs   # Artefakt: Foto → Analyse → Bibliothek → Konto
+node tools/baue_artefakt.mjs && node tests/werkstatt_rundgang.mjs                 # Seneca-Fassung
+FASSUNG=latein node tests/werkstatt_rundgang.mjs                                  # Latein Satz für Satz
 ```
 
 Die Tests bauen Claude und den Konto-Speicher nach; der echte Weg mit Claude wird nur am Gerät geprüft.
