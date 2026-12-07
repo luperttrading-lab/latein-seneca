@@ -452,7 +452,7 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .offline .holen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
 
 </style>
-<script>const APP_VERSION = '3.6'; window.APP_KONFIG = {"name":"Seneca übersetzen","start":"text","beispiel":false,"eingebaut":true,"artefakt":"https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx"};</script>
+<script>const APP_VERSION = '3.7'; window.APP_KONFIG = {"name":"Seneca übersetzen","start":"text","beispiel":false,"eingebaut":true,"artefakt":"https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx"};</script>
 </head>
 <body>
 <header class="kopf">
@@ -4740,7 +4740,7 @@ document.addEventListener('click', e => {
     return render();
   }
 
-  const s = satz(), f = fort(), st = schritt();
+  const s = satz(), f = s ? fort() : null, st = s ? schritt() : null;   // leere Bibliothek: kein Satz, Knöpfe müssen trotzdem gehen
   switch (act) {
     case 'zurueck': return wechsleSatz(stand.satz - 1);
     case 'vor': return wechsleSatz(stand.satz + 1);

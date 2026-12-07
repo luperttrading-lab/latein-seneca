@@ -463,7 +463,7 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 </style>
 <title>Latein Satz für Satz</title>
 <script>
-const APP_VERSION = '3.6';          // bei JEDER Änderung hochzählen
+const APP_VERSION = '3.7';          // bei JEDER Änderung hochzählen
 window.APP_KONFIG = {"name":"Latein Satz für Satz","start":"bibliothek","beispiel":false,"eingebaut":false,"speicher":"latein","webapp":true,"artefakt":"https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz"};
 </script>
 </head>
@@ -3427,7 +3427,7 @@ document.addEventListener('click', e => {
     return render();
   }
 
-  const s = satz(), f = fort(), st = schritt();
+  const s = satz(), f = s ? fort() : null, st = s ? schritt() : null;   // leere Bibliothek: kein Satz, Knöpfe müssen trotzdem gehen
   switch (act) {
     case 'zurueck': return wechsleSatz(stand.satz - 1);
     case 'vor': return wechsleSatz(stand.satz + 1);

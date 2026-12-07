@@ -1294,7 +1294,7 @@ document.addEventListener('click', e => {
     return render();
   }
 
-  const s = satz(), f = fort(), st = schritt();
+  const s = satz(), f = s ? fort() : null, st = s ? schritt() : null;   // leere Bibliothek: kein Satz, Knöpfe müssen trotzdem gehen
   switch (act) {
     case 'zurueck': return wechsleSatz(stand.satz - 1);
     case 'vor': return wechsleSatz(stand.satz + 1);

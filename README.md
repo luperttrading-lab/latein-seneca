@@ -17,6 +17,9 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **3.7 – Fehler behoben:** In der leeren Offline-App (noch keine Lektion) taten die Knöpfe der Anleitung nichts, auch
+  „Passwort eingeben und Lektionen holen“: Der Klick-Handler las vor der Auswahl der Aktion den aktuellen Satz, den es
+  ohne Lektion nicht gibt. `tests/webapp_rundgang.mjs` drückt den Knopf jetzt im leeren Zustand.
 - **Lektionen von selbst in die Offline-App (seit 3.6):** In claude.ai (Bibliothek → „Offline-App“) einmal ein
   Passwort festlegen; jede eigene Seite wird damit verschlüsselt (PBKDF2-SHA-256, 600 000 Runden → AES-GCM-256) und
   privat im Konto abgelegt. Auf „Lektionen rüber“ kopiert Claude Code nur die Chiffrate als `lektionen.enc.json`

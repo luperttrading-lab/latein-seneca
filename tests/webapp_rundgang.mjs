@@ -74,6 +74,11 @@ try {
   await foto('w1-leer');
   await p.click('[data-tab=text]');
   pruefe(await p.locator('.willkommen').count() === 1, 'Leer: Übersetzen ohne Lektion sollte die Anleitung zeigen');
+  // Knöpfe der Anleitung müssen ohne geladenen Satz funktionieren (Fehler bis 3.6: Klick lief ins Leere)
+  await p.click('.willkommen [data-act=passwort]');
+  await p.waitForSelector('.blatt.an #passwort-feld', { timeout: 3000 });
+  await p.click('.blatt.an [data-act=schliessen]');
+  await p.waitForFunction(() => !document.querySelector('.blatt.an'));
 
   // 2) Umzug: eine Seite im alten Speicher (bis Version 3.1) landet in IndexedDB und bleibt sichtbar
   await p.evaluate(roh => {
