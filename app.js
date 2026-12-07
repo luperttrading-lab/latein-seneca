@@ -338,8 +338,9 @@ function renderKarte() {
     <p class="frage">${esc(st.frage)}</p>`;
 
   if ((st.typ === 'tippen' || st.typ === 'bezug') && !status) {
-    h += '<div class="antippen">Antippen wählt aus · lange drücken schlägt nach</div>';
+    h += '<div class="antippen">Antippen wählt aus · lange drücken zeigt die Bedeutung</div>';
   }
+  if (st.typ === 'wahl' && !status) h += '<div class="antippen">Vokabel unbekannt? Wort im Text antippen – die Bedeutung steht sofort da.</div>';
   if (st.typ === 'wahl') {
     h += '<div class="optionen">' + st.opts.map((o, i) => {
       const falsch = sitzung.wahlFalsch.has(i), richtig = status && i === st.ok;

@@ -144,11 +144,12 @@ Feldregeln:
   Verweise in "ziel", "auch", "fokus" und die Schlüssel von "falsch" nennen ein Wort genau wie in "t"; beim zweiten Vorkommen derselben Form "wort#2".
   "wahl": 2–3 Optionen, "ok" = Index der richtigen, "warum" so lang wie "opts", an der Stelle "ok" null, sonst kurz, warum die Option falsch ist.
   "falsch": typische Fehlgriffe mit Begründung. "tipp": Hilfe, die die Lösung nicht verrät. "erk": Erklärung nach dem Lösen, mit übertragbarer Regel.
+  Bis zum Schritt "uebersetzen" übersetzt du nichts aus diesem Satz ins Deutsche – weder in "frage", "tipp", "falsch", "opts", "warum" noch in "erk", auch keine Satzteile in Anführungszeichen. Die Lernenden haben den Satz noch nicht übersetzt und schlagen Vokabeln selbst nach (Wort lange drücken). Frag grammatisch und mit den lateinischen Wörtern („Tippe das Objekt zu muniverant an“), nicht nach dem Inhalt („Was hatten die Juden befestigt?“). Erlaubt sind feste Muster mit Auslassung („so …, dass“, „muss … werden“) und die Bedeutung eines Funktionsworts oder des einen Wortes, nach dem gefragt ist. Sinnprüfungen formulierst du mit den lateinischen Wörtern („Passt via als Subjekt zu recedat? Schlag beide nach.“). Übersetzungshilfen gehören in die "frage" des Schritts "uebersetzen".
   Setze die Schwerpunkte dort, wo Lernende typischerweise scheitern: mehrdeutige Endungen, Konjunktive, Konstruktionen, Pronomenbezüge, Ellipsen, getrennt Stehendes.
 - "merke": 1–3 übertragbare Regeln. "woertlich" und "gut": deine eigenen Übersetzungen ins Deutsche, nah am Satzbau bzw. in gutem Deutsch.
 Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Objekt.`;
     if (vorige) {
-      p += `\n\nDeine vorige Antwort auf genau diese Aufgabe hatte formale Fehler:\n- ${vorige.fehler.join('\n- ')}\n\nVorige Antwort:\n${JSON.stringify(vorige.satz)}\n\nGib das vollständige, korrigierte JSON-Objekt zurück.`;
+      p += `\n\nDeine vorige Antwort auf genau diese Aufgabe hatte Fehler:\n- ${vorige.fehler.join('\n- ')}\n\nVorige Antwort:\n${JSON.stringify(vorige.satz)}\n\nGib das vollständige, korrigierte JSON-Objekt zurück.`;
     }
     return p;
   }
@@ -178,9 +179,10 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     try {
       let satz = await api.sample.json(promptAnalyse(i), opts(0));
       let fehler = pruefeEinheit(i, satz);
-      if (fehler.length) {                       // eine gezielte Nachbesserung, nicht mehr
-        e.info = 'Formfehler gefunden, Claude bessert nach …'; zeigeListe();
-        satz = await api.sample.json(promptAnalyse(i, { fehler: fehler.slice(0, 15), satz }), opts(1));
+      const stil = satz && typeof satz === 'object' ? Pruefung.vorabUebersetzt(satz, 'Einheit ' + (i + 1)) : [];
+      if (fehler.length || stil.length) {        // eine gezielte Nachbesserung, nicht mehr; Stil allein lehnt nicht ab
+        e.info = fehler.length ? 'Formfehler gefunden, Claude bessert nach …' : 'Vorab-Übersetzung gefunden, Claude bessert nach …'; zeigeListe();
+        satz = await api.sample.json(promptAnalyse(i, { fehler: [...fehler, ...stil].slice(0, 15), satz }), opts(1));
         fehler = pruefeEinheit(i, satz);
       }
       if (fehler.length) { e.status = 'fehler'; e.fehler = fehler.slice(0, 4); e.satz = null; e.roh = satz; }

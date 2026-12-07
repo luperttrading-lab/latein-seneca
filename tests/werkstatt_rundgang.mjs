@@ -62,11 +62,13 @@ await seite.addInitScript(({ SAETZE, einheiten }) => {
       return { autor: '', werk: 'De vita beata', stelle: 'Kapitel 1, Abschnitt 1', einheiten: einheiten.map((e, i) => (i === 0 ? { text: e.text } : e)), unsicher: ['inpellit'] };
     }
     const n = Number(input.match(/Analysiere NUR Einheit (\d+)/)[1]);
-    const nachbesserung = input.includes('hatte formale Fehler');
-    aufrufe.push({ art: 'analyse', n, nachbesserung, cache: opts.cache });
+    const nachbesserung = input.includes('hatte Fehler:');
+    aufrufe.push({ art: 'analyse', n, nachbesserung, cache: opts.cache, stil: input.includes('übersetzt vorab') });
     opts.onText?.({ text: '{"id"', delta: '{"id"' });
     const satz = JSON.parse(JSON.stringify(SAETZE[n - 1]));
     if (n === 2 && !nachbesserung) delete satz.gut;          // erster Versuch absichtlich unvollständig
+    // Einheit 3 übersetzt vorab – auch nach der Nachbesserung: das löst eine Nachbesserung aus, lehnt aber nicht ab
+    if (n === 3) satz.schritte[0].erk += ' Also: „wenn dieser Weg in die Gegenrichtung führt“.';
     return satz;
   };
   const lade = () => JSON.parse(sessionStorage.getItem('fakedb') || '{}');
@@ -219,7 +221,8 @@ await seite.click('#ws-analysieren');
 await seite.waitForFunction(() => !document.getElementById('ws-s4').classList.contains('zu'), null, { timeout: 20000 });
 const aufrufe = await seite.evaluate(() => window.__aufrufe);
 pruefe(aufrufe.some(a => a.n === 2 && a.nachbesserung && a.cache === false), 'Werkstatt: Nachbesserung für Einheit 2 fehlt');
-pruefe(aufrufe.filter(a => a.art === 'analyse').length === 4, 'Werkstatt: 3 Analysen + 1 Nachbesserung erwartet');
+pruefe(aufrufe.some(a => a.n === 3 && a.nachbesserung && a.stil), 'Werkstatt: Vorab-Übersetzung in Einheit 3 löst keine Nachbesserung aus');
+pruefe(aufrufe.filter(a => a.art === 'analyse').length === 5, 'Werkstatt: 3 Analysen + 2 Nachbesserungen erwartet');
 pruefe((await seite.locator('#ws-ergebnis').innerText()).includes('3 Sätze'), 'Werkstatt: Ergebnis nicht bereit');
 if (bilder) await seite.screenshot({ path: `${bilder}/n2-fertig.png`, fullPage: true });
 

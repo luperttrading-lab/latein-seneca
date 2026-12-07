@@ -104,5 +104,20 @@
     return fehler;
   }
 
-  wurzel.Pruefung = { finde, istEinleitewort, pruefeSatz, pruefeText };
+  // Stilregel (Entscheidung des Nutzers, 07.12.2026): Vor dem Schritt „uebersetzen“ wird nichts aus dem Satz
+  // ins Deutsche übersetzt. Zitate in „…“ dort nur als Muster mit Auslassung („so …, dass“) oder als kurze
+  // Wortbedeutung (höchstens drei Wörter). Kein Strukturfehler – die Werkstatt bessert einmal nach, lehnt aber nicht ab.
+  function vorabUebersetzt(s, ort = s && s.id || 'Satz') {
+    const aus = [];
+    for (const st of (s && Array.isArray(s.schritte) ? s.schritte : [])) {
+      if (!st || st.ph === 'uebersetzen') continue;
+      const text = [st.frage, st.tipp, st.erk, ...(st.opts || []), ...(st.warum || []), ...Object.values(st.falsch || {})].filter(istText).join(' ');
+      for (const [, q] of text.matchAll(/„([^“]*)“/g)) {
+        if (!q.includes('…') && q.trim().split(/\s+/).length > 3) aus.push(`${ort}, Schritt „${st.ph}“: übersetzt vorab „${q}“ – vor dem Schritt "uebersetzen" nichts aus dem Satz ins Deutsche übersetzen.`);
+      }
+    }
+    return aus;
+  }
+
+  wurzel.Pruefung = { finde, istEinleitewort, pruefeSatz, pruefeText, vorabUebersetzt };
 })(typeof window !== 'undefined' ? window : globalThis);

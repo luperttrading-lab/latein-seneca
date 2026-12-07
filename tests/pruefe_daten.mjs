@@ -17,5 +17,7 @@ for (const [k, b] of Object.entries(ctx.BEGRIFFE)) {
   for (const v of b.v || []) if (!ctx.BEGRIFFE[v]) fehler.push(`Begriff ${k}: Verweis auf unbekannten Begriff ${v}`);
   for (const f of ['t', 'e', 'b', 'w']) for (const tag of String(b[f]).match(/<\/?([a-z]+)/g) || []) if (!/^<\/?[ib]$/.test(tag)) fehler.push(`Begriff ${k}: Auszeichnung ${tag} in ${f}`);
 }
+// Vor dem Übersetzen-Schritt keine deutsche Übersetzung von Satzteilen (Regel in pruefung.js)
+for (const t of ctx.TEXTE) for (const s of t.saetze) fehler.push(...ctx.Pruefung.vorabUebersetzt(s));
 if (fehler.length) { console.log(fehler.join('\n')); process.exit(1); }
 console.log(`ok: ${n(() => 1)} Sätze, ${n(s => s.w.filter(x => !x.p).length)} Wörter, ${n(s => s.schritte.length)} Schritte, ${Object.keys(ctx.BEGRIFFE).length} Fachbegriffe`);

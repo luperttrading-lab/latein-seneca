@@ -17,6 +17,13 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **Keine Vorab-Übersetzung (seit 3.9, Entscheidung des Nutzers 07.12.2026):** Bis zum Schritt „Übersetzen“ übersetzen
+  Fragen, Tipps, Optionen und Erklärungen nichts aus dem Satz ins Deutsche; gefragt wird grammatisch und mit den
+  lateinischen Wörtern. Erlaubt: Muster mit Auslassung („so …, dass“) und kurze Wortbedeutungen. Vokabeln schlägt man
+  selbst nach (lange drücken bzw. in Wahl-Schritten antippen – die Karte sagt das jetzt dazu). Die acht Seneca-Sätze
+  sind umgeschrieben; `Pruefung.vorabUebersetzt` (pruefung.js) findet Zitate über drei Wörter ohne „…“ –
+  `tests/pruefe_daten.mjs` prüft damit die eingebauten Sätze (vorher 34 Funde), die Werkstatt lässt Claude bei einem
+  Fund einmal nachbessern, lehnt die Einheit aber nicht ab. Ältere eigene Lektionen bleiben, wie sie sind.
 - **Formentabellen (seit 3.8):** In der Wortkarte ist die Wörterbuchzeile antippbar („Formen ›“). Es öffnet sich die
   ganze Deklination (Substantive Sg./Pl., Adjektive und Pronomen m./f./n.) oder Konjugation: oben Knöpfe für die
   Zeitformen, Aktiv/Passiv-Umschalter, Indikativ und Konjunktiv nebeneinander, dazu Imperativ und „Nominalformen“
