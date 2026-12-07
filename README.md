@@ -17,6 +17,13 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **Lektionen von selbst in die Offline-App (seit 3.6):** In claude.ai (Bibliothek → „Offline-App“) einmal ein
+  Passwort festlegen; jede eigene Seite wird damit verschlüsselt (PBKDF2-SHA-256, 600 000 Runden → AES-GCM-256) und
+  privat im Konto abgelegt. Auf „Lektionen rüber“ kopiert Claude Code nur die Chiffrate als `lektionen.enc.json`
+  nach Latein-satz (`tools/lektionen_rueber.mjs`). Die Offline-App holt die Datei beim Öffnen und entschlüsselt mit
+  demselben Passwort (einmal eingegeben, bleibt im Gerät). Der Kopier-Knopf an den Karten ist weg – in der
+  Claude-App am iPhone ging Kopieren nicht; Einfügen aus der Zwischenablage bleibt in der Offline-App als Rückweg.
+  Test: Entschlüsselt wird unabhängig mit `node:crypto` (`tests/paket_node.mjs`).
 - **Fachbegriffe erklärt (seit 3.4):** „finite Verbform“, „Prädikat“, „Ablativus absolutus“ … sind in Aufgaben, Tipps,
   Lösungen, Checkliste, Satzbild, Wortkarte und auf der Methodenseite gepunktet unterstrichen. Antippen öffnet ein Blatt
   mit Erklärung, Beispiel, „Woran erkennst du es?“ und verwandten Begriffen; das ganze Verzeichnis steht unter „Methode“.

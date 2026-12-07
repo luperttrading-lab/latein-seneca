@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { execSync } from 'node:child_process';
 import vm from 'node:vm';
+import { verschluesseleNode } from './paket_node.mjs';
 
 const pw = await import('playwright').catch(() =>
   import(join(execSync('npm root -g').toString().trim(), 'playwright', 'index.js')));
@@ -25,9 +26,16 @@ const lektionB = seite('lektion-b', 'Lektion B', S.slice(3, 5));
 const alteSeite = seite('alt-1', 'Alte Seite', S.slice(5, 7));
 
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+// lektionen.enc.json kommt in Latein-satz von Claude Code (tools/lektionen_rueber.mjs); hier aus dem Test, verschlüsselt mit node:crypto
+const PW = 'Carthago delenda est 146';
+let paketDatei = null;
 const ORTE = { '/latein-seneca/': wurzel, '/Latein-satz/': join(wurzel, 'artefakt/offline/') };
 const server = createServer(async (req, res) => {
   const weg = decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html');
+  if (weg === '/Latein-satz/lektionen.enc.json') {
+    if (!paketDatei) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(paketDatei)); return;
+  }
   const ort = Object.keys(ORTE).find(o => weg.startsWith(o));
   if (!ort) { res.writeHead(404); res.end(); return; }
   const pfad = join(ORTE[ort], weg.slice(ort.length));
@@ -123,13 +131,39 @@ try {
   await p.click('[data-tab=bibliothek]');
   pruefe(await karten().count() === 2, 'Entfernen: Seite nach Neuladen wieder da');
 
+  // 5b) Lektionen von selbst holen: verschlüsselte Datei, Passwort einmal eingeben; falsches Passwort wird abgewiesen
+  paketDatei = { v: 1, eintraege: [verschluesseleNode(JSON.stringify(seite('lektion-c', 'Lektion C', S.slice(0, 2))), PW)] };
+  await p.click('[data-act=holen]');
+  await p.waitForSelector('.blatt.an #passwort-feld');
+  await p.fill('#passwort-feld', 'falsches Passwort 1');
+  await p.click('[data-act=passwort-speichern]');
+  await p.waitForFunction(() => document.getElementById('hol-status')?.textContent.includes('passt nicht'), null, { timeout: 15000 });
+  pruefe(await p.evaluate(() => localStorage.getItem('latein.passwort')) === null, 'Holen: falsches Passwort bleibt gespeichert');
+  pruefe(await karten().count() === 2, 'Holen: mit falschem Passwort trotzdem Lektion übernommen');
+  await p.click('[data-act=holen]');
+  await p.waitForSelector('.blatt.an #passwort-feld');
+  await p.fill('#passwort-feld', PW);
+  await p.click('[data-act=passwort-speichern]');
+  await p.waitForFunction(() => document.querySelectorAll('.regal .tkarte').length === 3, null, { timeout: 15000 });
+  pruefe((await p.locator('#hol-status').innerText()).includes('1 Lektion neu'), 'Holen: Meldung fehlt');
+  await foto('w3-geholt');
+  // Neue Lektion in der Datei: beim nächsten Öffnen von selbst da, ohne Zutun; nichts doppelt
+  paketDatei.eintraege.push(verschluesseleNode(JSON.stringify(seite('lektion-d', 'Lektion D', S.slice(2, 4))), PW));
+  await p.reload(); await geladen();
+  await p.click('[data-tab=bibliothek]');
+  await p.waitForFunction(() => document.querySelectorAll('.regal .tkarte').length === 4, null, { timeout: 15000 });
+  await p.reload(); await geladen();
+  await p.click('[data-tab=bibliothek]');
+  await p.waitForTimeout(2500);
+  pruefe(await karten().count() === 4, 'Holen: Lektionen doppelt oder verloren: ' + await karten().count());
+
   // 6) Ohne Netz: der Service Worker liefert die App, IndexedDB die Lektionen
   await p.evaluate(() => navigator.serviceWorker.ready);
   await p.reload(); await geladen();            // jetzt unter Kontrolle des Service Workers, Dateien im Cache
   await kontext.setOffline(true);
   await p.reload(); await geladen();
   await p.click('[data-tab=bibliothek]');
-  pruefe(await karten().count() === 2, 'Offline: Lektionen fehlen');
+  pruefe(await karten().count() === 4, 'Offline: Lektionen fehlen');
   await karten().filter({ hasText: 'Lektion B' }).locator('[data-act=oeffne]').click();
   pruefe((await p.locator('.mitte').innerText()).includes('Satz 1 von 2'), 'Offline: Übersetzen geht nicht');
   await kontext.setOffline(false);
@@ -145,4 +179,4 @@ try {
 }
 await browser.close(); server.close();
 if (fehler.length) { console.log('FEHLER:\n' + fehler.join('\n')); process.exit(1); }
-console.log('ok: Web-App – leerer Start, Einfügen, Umzug, Weiter übersetzen, Entfernen, offline');
+console.log('ok: Web-App – leerer Start, Einfügen, Umzug, Weiter übersetzen, Entfernen, verschlüsselt holen, offline');

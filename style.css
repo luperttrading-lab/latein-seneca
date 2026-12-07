@@ -437,3 +437,8 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .btitel { margin: 2px 0 8px; }
 .berkl { margin: 0 0 12px; line-height: 1.5; }
 .blatt i { font-family: var(--serif); }
+
+/* Offline-App: Lektionen verschlüsselt weitergeben (claude.ai) und holen (Web-App) */
+.offlinekarte { margin-top: 14px; }
+.offlinekarte p { margin: 4px 0 10px; font-size: 15px; }
+.offline .holen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }

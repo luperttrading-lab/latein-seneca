@@ -1,6 +1,6 @@
 # Übergabe: Übersetzungs-App ↔ Scan-App
 
-Stand 07.12.2026, Version 3.4. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
+Stand 07.12.2026, Version 3.6. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
 Buchfotos) mit der Übersetzungs-App zusammenbringt. Repo: `luperttrading-lab/latein-seneca` (öffentlich).
 
 ## 1. Was es gibt
@@ -120,6 +120,8 @@ Fotos: Assets, angezeigt über `/_blob/<id>`.
 - iOS-Dateiwähler in der Claude-App: ob „Foto auswählen“ die Mediathek anbietet, ist ungeprüft;
   Einfügen aus der Zwischenablage ist der sichere Weg.
 - Lektion 18 („Darf ein Tempel zerstört werden?“) wartet als erster echter Lehrbuchtext.
+- Verschlüsselte Weitergabe (seit 3.6, siehe README und CLAUDE.md „Lektionen rüber“): am iPhone noch nicht
+  durchgespielt – Passwort festlegen in der Claude-App, Holen in der installierten Web-App.
 - Weitergabe an die Web-App (seit 3.2): Kopieren aus dem Artefakt (`navigator.clipboard.writeText`, sonst
   markiertes Feld) und Lesen der Zwischenablage in der installierten Web-App am iPhone ungeprüft; Rückweg ist
   das Feld zum Einfügen von Hand. Seiten in IndexedDB: löscht Safari die Website-Daten, sind sie weg

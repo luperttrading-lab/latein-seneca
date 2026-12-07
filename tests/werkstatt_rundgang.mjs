@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execSync } from 'node:child_process';
 import vm from 'node:vm';
+import { entschluesseleNode } from './paket_node.mjs';
 
 const pw = await import('playwright').catch(() =>
   import(join(execSync('npm root -g').toString().trim(), 'playwright', 'index.js')));
@@ -262,24 +263,35 @@ pruefe((await seite.locator('.mitte').innerText()).includes('Satz 2 von 8'), 'Ap
 await neueSeite();
 pruefe(await seite.locator('#ws-s2.zu').count() === 1, 'Werkstatt: nach Übernahme nicht zurückgesetzt');
 
-// Weitergabe an die Offline-App: Knopf an der Karte, Kopieren in die Zwischenablage
+// Weitergabe an die Offline-App: Passwort festlegen → jede eigene Seite verschlüsselt im Konto (bibliothek/offline/<id>).
+// Entschlüsselt wird hier unabhängig mit node:crypto (tests/paket_node.mjs), nicht mit dem Code der App.
 await seite.click('[data-tab=bibliothek]');
 const neueKarte = () => seite.locator('.regal .tkarte').filter({ has: seite.locator('.ttitel', { hasText: /^De vita beata$/ }) });
+const pakete = () => seite.evaluate(() => Object.entries(JSON.parse(sessionStorage.getItem('fakedb') || '{}')).filter(([k]) => k.includes('/bibliothek/offline/')));
+const PW = 'Carthago delenda est 146';
+pruefe(await seite.locator('.regal [data-act=weitergeben]').count() === 0, 'Bibliothek: alter Kopier-Knopf „Offline-App“ sollte fehlen');
 if (FASSUNG === 'latein') {
-await kontext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
-await neueKarte().locator('[data-act=weitergeben]').click();
-await seite.waitForSelector('.blatt.an [data-act=weiter-kopieren]');
-if (bilder) { await seite.waitForTimeout(400); await seite.screenshot({ path: `${bilder}/n5-weitergabe.png` }); }
-await seite.click('[data-act=weiter-kopieren]');
-await seite.waitForFunction(() => !document.getElementById('weiter-meldung').hidden);
-pruefe((await seite.locator('#weiter-meldung').innerText()).startsWith('Kopiert'), 'Weitergabe: keine Bestätigung');
-const kopie = JSON.parse(await seite.evaluate(() => navigator.clipboard.readText()));
-pruefe(kopie.titel === 'De vita beata' && !('fotos' in kopie) && kopie.saetze.length === 3 && !kopie.saetze.some(s => s.id.includes('/')), 'Weitergabe: Inhalt falsch');
-pruefe(await seite.evaluate(k => Pruefung.pruefeText(k).length === 0, kopie), 'Weitergabe: kopierte Seite besteht die Prüfung nicht');
-await seite.click('.blatt [data-act=schliessen]');
-await seite.waitForTimeout(350);
-pruefe(await seite.locator('[data-act=weitergeben-alle]').count() === 1, 'Weitergabe: Knopf für alle Seiten fehlt');
-} else pruefe(await seite.locator('[data-act=weitergeben]').count() === 0, 'Seneca: Knopf „Offline-App“ sollte fehlen');
+await seite.click('.offlinekarte [data-act=zugang]');
+await seite.fill('#zugang-feld', 'zu kurz');
+await seite.click('[data-act=zugang-speichern]');
+pruefe((await seite.locator('#zugang-meldung').innerText()).includes('Zu kurz'), 'Passwort: zu kurzes wird nicht abgelehnt');
+await seite.fill('#zugang-feld', PW);
+await seite.click('[data-act=zugang-speichern]');
+await seite.waitForFunction(() => document.querySelector('.offlinekarte')?.textContent.includes('verschlüsselt bereit'), null, { timeout: 15000 });
+if (bilder) await seite.screenshot({ path: `${bilder}/n5-offline-karte.png` });
+const liste = await pakete();
+pruefe(liste.length === 2, `Pakete: ${liste.length} statt 2 (je eigene Seite eins)`);
+const klar = liste.map(([k, e]) => { try { return JSON.parse(entschluesseleNode(e, PW)); } catch (err) { fehler.push('Paket ' + k + ' lässt sich nicht entschlüsseln: ' + err.message); return null; } }).filter(Boolean);
+const dvb = klar.find(t => t.titel === 'De vita beata');
+pruefe(dvb && !('fotos' in dvb) && dvb.saetze.length === 3 && !dvb.saetze.some(s => s.id.includes('/')), 'Paket: Inhalt falsch');
+pruefe(dvb && await seite.evaluate(k => Pruefung.pruefeText(k).length === 0, dvb), 'Paket: Seite besteht die Prüfung nicht');
+pruefe(!liste.some(([, e]) => JSON.stringify(e).includes('vita')), 'Paket: Klartext im Paket');
+let falschesPw = false; try { entschluesseleNode(liste[0][1], PW + 'x'); } catch (_) { falschesPw = true; }
+pruefe(falschesPw, 'Paket: falsches Passwort entschlüsselt');
+// Neu laden: Zugang bleibt, keine doppelten Pakete
+await seite.reload(); await seite.waitForSelector('.offlinekarte');
+pruefe((await seite.locator('.offlinekarte').innerText()).includes('2 Lektionen verschlüsselt bereit'), 'Pakete: Zahl nach Neuladen falsch');
+} else pruefe(await seite.locator('.offlinekarte').count() === 0, 'Seneca: Karte „Offline-App“ sollte fehlen');
 
 // Text entfernen (zweistufig) – mit seinen Fotos
 await neueKarte().locator('[data-act=text-weg]').click();
@@ -287,6 +299,7 @@ await neueKarte().locator('[data-act=text-weg]').click();
 pruefe(await seite.locator('.regal .tkarte').count() === 1, 'App: Text nicht entfernt');
 pruefe(await seite.evaluate(() => window.__geloescht.length) === 2, 'App: Fotos des Textes nicht gelöscht');
 pruefe(await seite.evaluate(() => !Object.keys(JSON.parse(sessionStorage.getItem('fakedb'))).some(k => k.includes('/texte/') && !k.endsWith('/seneca-probe'))), 'App: Textdokument nicht aus dem Konto gelöscht');
+if (FASSUNG === 'latein') { await seite.waitForTimeout(200); pruefe((await pakete()).length === 1, 'Pakete: beim Entfernen nicht gelöscht'); }
 
 // Dunkelmodus
 await seite.emulateMedia({ colorScheme: 'dark' });

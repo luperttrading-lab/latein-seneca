@@ -791,7 +791,6 @@ function karteHtml(t) {
     </button>
     ${!KONFIG.webapp || bearbeiten ? `<div class="taktionen">
       ${t.fotos?.length && IM_ARTEFAKT ? `<button class="btn2 klein" data-act="fotos" data-id="${esc(t.id)}">Foto</button>` : ''}
-      ${eigen && IM_ARTEFAKT && KONFIG.weitergabe ? `<button class="btn2 klein" data-act="weitergeben" data-id="${esc(t.id)}">Offline-App</button>` : ''}
       ${eigen ? `<button class="btn2 klein vweg2" data-act="text-weg" data-id="${esc(t.id)}">Entfernen</button>` : ''}
     </div>` : ''}</li>`;
 }
@@ -817,7 +816,11 @@ function renderBibliothek() {
         <span class="tstand">${arbeit.fertig} von ${arbeit.n} Sätzen analysiert – weitermachen</span></span></button>` : ''}
     ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel, Lektion oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
     ${ALLE.length ? `<ul class="regal" id="regal">${regalHtml()}</ul>` : ''}
-    ${IM_ARTEFAKT && KONFIG.weitergabe && ALLE.length - EINGEBAUT.length > 1 ? `<button class="btn2" data-act="weitergeben-alle">Alle ${ALLE.length - EINGEBAUT.length} eigenen Seiten für die Offline-App kopieren</button>` : ''}
+    ${kannPakete() ? `<div class="karte offlinekarte"><div class="wlabel">Offline-App</div>
+      ${zugang ? `<p>${paketZahl} ${paketZahl === 1 ? 'Lektion' : 'Lektionen'} verschlüsselt bereit. Zum Übertragen in einer Claude-Code-Sitzung schreiben: <b>„Lektionen rüber“</b>. Die <a href="${WEBAPP}" target="_blank" rel="noopener">Offline-App</a> holt sie dann beim Öffnen.</p>
+        <button class="btn2" data-act="zugang">Passwort zeigen oder ändern</button>`
+      : `<p>Damit deine Lektionen von selbst in die <a href="${WEBAPP}" target="_blank" rel="noopener">Offline-App</a> kommen, einmal ein Passwort festlegen. Damit werden sie verschlüsselt.</p>
+        <button class="btn" data-act="zugang">Passwort festlegen</button>`}</div>` : ''}
     ${!ALLE.length && !arbeit ? `<p class="leise bibleer">${sample
       ? 'Fotografiere eine Seite aus deinem Lehrbuch oder einer Lektüre: Claude liest den lateinischen Text, du prüfst ihn, dann übersetzt du Satz für Satz.'
       : 'Neue Seiten per Foto gibt es in der Fassung in claude.ai.'}</p>` : ''}
@@ -838,13 +841,17 @@ function renderOffline() {
         <button class="btn2" data-act="lektion-einfuegen">+ Einfügen</button></div>
       ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
       <ul class="regal" id="regal">${regalHtml()}</ul>
-      <p class="leise klein">Antippen, um zu übersetzen. Neue Lektionen entstehen in <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a>.</p>
+      <p class="leise klein">Antippen, um zu übersetzen. Neue Lektionen entstehen in <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> und kommen beim Öffnen von selbst.</p>
+      <div class="holen"><button class="btn2 klein" data-act="holen">Lektionen holen</button>${holStatus ? `<span class="leise klein" id="hol-status">${esc(holStatus)}</span>` : ''}</div>
       <button class="btn2 klein bearb" data-act="bearbeiten">${bearbeiten ? 'Fertig' : 'Lektionen entfernen …'}</button>`
     : `<div class="karte willkommen"><h2>Noch keine Lektion</h2>
         <ol class="wege"><li>In <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> eine Seite aus einem Foto erstellen.</li>
-          <li>In der Bibliothek dort bei der Seite auf <b>Offline-App</b> tippen, dann auf <b>Kopieren</b>.</li>
-          <li>Hier auf <b>Lektion einfügen</b> tippen und „Einsetzen“ bestätigen.</li></ol>
-        <button class="btn voll" data-act="lektion-einfuegen">Lektion einfügen</button>
+          <li>Dort in der Bibliothek unter „Offline-App“ ein <b>Passwort festlegen</b>.</li>
+          <li>Claude Code schreiben: <b>„Lektionen rüber“</b>.</li>
+          <li>Hier einmal dasselbe Passwort eingeben. Danach kommen neue Lektionen beim Öffnen von selbst.</li></ol>
+        <button class="btn voll" data-act="passwort">Passwort eingeben und Lektionen holen</button>
+        ${holStatus ? `<p class="rueck" id="hol-status" style="margin-top:10px">${esc(holStatus)}</p>` : ''}
+        <button class="btn2 voll" data-act="lektion-einfuegen" style="margin-top:8px">Lektion aus der Zwischenablage einfügen</button>
         <p class="leise klein" style="margin-top:12px">Danach läuft alles ohne Netz: übersetzen, nachschlagen, Vokabeln.</p></div>`}
   </div>`;
 }
@@ -970,6 +977,7 @@ function nimmAuf(roh) {
   try { Lager.speichereText(t.id, json, importRoh)?.catch?.(ging); }
   catch (_) { importRoh.pop(); return { voll: true }; }
   bereite(t); ALLE.push(t);
+  if (zugang) verpacke(t.id).then(() => { paketZahl++; }).catch(() => melde('Verschlüsseln für die Offline-App fehlgeschlagen.'));
   return { text: t };
 }
 
@@ -1088,6 +1096,7 @@ function entferneText(id) {
   if (!t || EINGEBAUT.includes(t)) return;
   importRoh = importRoh.filter(roh => { try { return JSON.parse(roh).id !== id; } catch (_) { return false; } });
   Lager.loescheText(id, importRoh);
+  if (kannPakete()) { pakete().doc(id).delete().catch(() => {}); if (zugang) paketZahl = Math.max(0, paketZahl - 1); }
   loescheFotos(t.fotos);
   delete stand.zuletzt[id];
   ALLE.splice(ALLE.indexOf(t), 1);
@@ -1095,6 +1104,120 @@ function entferneText(id) {
   delete stand.pos[id];
   if (TEXT === t) { TEXT = null; waehleText(ALLE[0]?.id); }
   neueSitzung(); speichereAlles();
+}
+
+// ───────────────────────────── Offline-App: Lektionen verschlüsselt weitergeben
+// claude.ai verschlüsselt jede eigene Seite mit dem Passwort des Nutzers (PBKDF2-SHA-256 → AES-GCM-256) und legt sie
+// privat im Konto ab (bibliothek/offline/<id>). Claude Code kopiert nur diese Chiffrate als lektionen.enc.json ins
+// öffentliche Repo Latein-satz (tools/lektionen_rueber.mjs). Die Offline-App holt die Datei und entschlüsselt mit
+// demselben Passwort. Lesbar liegt der Lehrbuchtext so nur im Konto und auf dem Gerät.
+const PAKET = { runden: 600000, datei: 'lektionen.enc.json', minLaenge: 12 };
+const nachB64 = buf => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const ausB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const paketSchluessel = new Map();   // Passwort+Salz → CryptoKey (die Ableitung dauert am Handy etwa eine Sekunde)
+function schluessel(passwort, salz) {
+  const k = passwort + '\u0000' + salz;
+  if (!paketSchluessel.has(k)) paketSchluessel.set(k, crypto.subtle.importKey('raw', new TextEncoder().encode(passwort), 'PBKDF2', false, ['deriveKey'])
+    .then(roh => crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: ausB64(salz), iterations: PAKET.runden }, roh,
+      { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])));
+  return paketSchluessel.get(k);
+}
+async function verschluessle(text, passwort, salz) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const daten = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await schluessel(passwort, salz), new TextEncoder().encode(text));
+  return { salz, iv: nachB64(iv), daten: nachB64(daten) };
+}
+async function entschluessle(e, passwort) {
+  const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ausB64(e.iv) }, await schluessel(passwort, e.salz), ausB64(e.daten));
+  return new TextDecoder().decode(klar);
+}
+
+// claude.ai: Zugang (Passwort, Salz) im Konto, je eigene Seite ein verschlüsseltes Paket
+let zugang = null, paketZahl = 0;
+const pakete = () => db.collection(`data/users/${uid}/bibliothek/offline`);
+const kannPakete = () => IM_ARTEFAKT && KONFIG.weitergabe && Lager.art === 'konto';
+async function verpacke(id) {
+  if (!kannPakete() || !zugang) return;
+  const t = fuerWeitergabe(id);
+  if (!t) return;
+  const e = await verschluessle(JSON.stringify(t), zugang.passwort, zugang.salz);
+  await pakete().doc(id).set({ ...e, stand: Date.now() });
+}
+async function verpackeAlle() {
+  if (!kannPakete()) return;
+  const ids = importRoh.map(j => { try { return JSON.parse(j).id; } catch (_) { return null; } }).filter(Boolean);
+  const alt = (await pakete().get()).docs.map(d => d.id);
+  for (const id of alt) if (!ids.includes(id)) await pakete().doc(id).delete().catch(() => {});
+  for (const id of ids) await verpacke(id);
+  paketZahl = ids.length;
+}
+function zeigeZugang() {
+  oeffneBlatt(`<h2>Offline-App: Passwort</h2>
+    <p>Deine Lektionen werden mit diesem Passwort verschlüsselt. Nur so verschlüsselt kommen sie ins öffentliche Repo, aus dem die Offline-App sie holt. In der Offline-App gibst du dasselbe Passwort einmal ein.</p>
+    <p class="leise">Mindestens ${PAKET.minLaenge} Zeichen, am besten ein kurzer Satz. Merk es dir oder schreib es auf – Claude kennt es nicht und kann es nicht wiederherstellen.</p>
+    <input type="text" id="zugang-feld" class="suche" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(zugang?.passwort || '')}" placeholder="Passwort">
+    <div class="rueck" id="zugang-meldung" hidden></div>
+    <div class="knoepfe" style="margin-top:12px"><button class="btn2" data-act="schliessen">Abbrechen</button>
+      <button class="btn rechts" data-act="zugang-speichern">Speichern und verschlüsseln</button></div>`);
+}
+async function speichereZugang() {
+  const feld = $('zugang-feld'), m = $('zugang-meldung');
+  const pw = (feld?.value || '').trim();
+  const sag = t => { m.textContent = t; m.hidden = false; };
+  if (pw.length < PAKET.minLaenge) return sag(`Zu kurz: mindestens ${PAKET.minLaenge} Zeichen.`);
+  sag('Verschlüssele deine Lektionen …');
+  const neu = !zugang || zugang.passwort !== pw;
+  zugang = { passwort: pw, salz: neu ? nachB64(crypto.getRandomValues(new Uint8Array(16))) : zugang.salz };
+  Lager.schreib('offlinezugang', zugang);
+  try { await verpackeAlle(); }
+  catch (e) { return sag('Verschlüsseln oder Speichern ging nicht: ' + (e?.message || e)); }
+  schliesseBlatt(); render();
+  showInfo(`${paketZahl} ${paketZahl === 1 ? 'Lektion' : 'Lektionen'} verschlüsselt bereit`, 4);
+}
+
+// Offline-App: Passwort auf dem Gerät, Lektionen aus lektionen.enc.json holen
+const PASSWORT = VORSATZ + 'passwort';
+let holStatus = '';   // letzte Meldung unter „Lektionen holen“
+async function holeLektionen(vonHand) {
+  let pw = '';
+  try { pw = localStorage.getItem(PASSWORT) || ''; } catch (_) {}
+  if (!pw) { if (vonHand) zeigePasswortFeld(); return; }
+  let paket;
+  try {
+    const res = await fetch(PAKET.datei, { cache: 'no-store' });
+    if (res.status === 404) { holStatus = 'Noch keine Lektionen hochgeladen.'; return vonHand && render(); }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    paket = await res.json();
+  } catch (_) { holStatus = 'Ohne Netz – es gelten die Lektionen auf dem Gerät.'; return vonHand && render(); }
+  let neu = 0, falsch = 0;
+  for (const e of paket.eintraege || []) {
+    let t;
+    try { t = JSON.parse(await entschluessle(e, pw)); } catch (_) { falsch++; continue; }
+    const erg = nimmAuf(t);
+    if (erg.text) neu++;
+  }
+  const alle = (paket.eintraege || []).length;
+  if (neu) navigator.storage?.persist?.().catch(() => {});
+  holStatus = alle && falsch === alle ? 'Das Passwort passt nicht zu den Lektionen.'
+    : neu ? `${neu} ${neu === 1 ? 'Lektion' : 'Lektionen'} neu geholt.` : 'Alle Lektionen sind schon da.';
+  if (alle && falsch === alle) { try { localStorage.removeItem(PASSWORT); } catch (_) {} }
+  if (neu || vonHand || falsch) { render(); if (neu) showInfo(holStatus, 4); }
+}
+function zeigePasswortFeld(meldung) {
+  oeffneBlatt(`<h2>Lektionen holen</h2>
+    <p>Gib das Passwort ein, das du in <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> unter „Offline-App: Passwort“ festgelegt hast. Es bleibt auf diesem Gerät.</p>
+    <input type="text" id="passwort-feld" class="suche" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Passwort">
+    ${meldung ? `<div class="rueck">${esc(meldung)}</div>` : ''}
+    <div class="knoepfe" style="margin-top:12px"><button class="btn2" data-act="schliessen">Abbrechen</button>
+      <button class="btn rechts" data-act="passwort-speichern">Lektionen holen</button></div>`);
+}
+async function speicherePasswort() {
+  const pw = ($('passwort-feld')?.value || '').trim();
+  if (!pw) return;
+  try { localStorage.setItem(PASSWORT, pw); } catch (_) {}
+  schliesseBlatt();
+  holStatus = 'Hole Lektionen …'; render();
+  await holeLektionen(true);
 }
 
 // ───────────────────────────── Aktionen
@@ -1193,6 +1316,11 @@ document.addEventListener('click', e => {
     }
     case 'import-ablage': return uebernimmAusAblage();
     case 'lektion-einfuegen': return lektionEinfuegen();
+    case 'zugang': return zeigeZugang();
+    case 'zugang-speichern': return speichereZugang();
+    case 'holen': holStatus = 'Hole Lektionen …'; render(); return holeLektionen(true);
+    case 'passwort': return zeigePasswortFeld();
+    case 'passwort-speichern': return speicherePasswort();
     case 'bearbeiten': bearbeiten = !bearbeiten; return render();
     case 'weitergeben': return zeigeWeitergabe([el.dataset.id]);
     case 'weitergeben-alle': return zeigeWeitergabe(ALLE.filter(t => !EINGEBAUT.includes(t)).map(t => t.id));
@@ -1328,7 +1456,17 @@ async function starte() {
     Werkstatt.init({ sample, grenzen, esc, $, melde, laden: () => werkstattStand ?? werkstattRoh, speichern: speichereWerkstatt, uebernehmen: uebernimm,
       speichereFotos, loescheFotos, zeigeFotos });
   }
+  if (kannPakete()) {
+    // Pakete für die Offline-App: fehlende nachholen (Seiten von vor 3.6, abgebrochenes Verschlüsseln)
+    zugang = await Lager.lies('offlinezugang').catch(() => null);
+    if (!(zugang?.passwort && zugang?.salz)) zugang = null;
+    const da = await pakete().get().then(q => q.docs.map(d => d.id)).catch(() => []);
+    paketZahl = da.length;
+    const ids = importRoh.map(j => { try { return JSON.parse(j).id; } catch (_) { return null; } }).filter(Boolean);
+    if (zugang && (ids.length !== da.length || ids.some(id => !da.includes(id)))) verpackeAlle().then(render).catch(() => {});
+  }
   render();
+  if (KONFIG.webapp) holeLektionen(false);
 }
 starte();
 
