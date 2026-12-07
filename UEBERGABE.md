@@ -1,6 +1,6 @@
 # Übergabe: Übersetzungs-App ↔ Scan-App
 
-Stand 07.12.2026, Version 3.2. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
+Stand 07.12.2026, Version 3.3. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
 Buchfotos) mit der Übersetzungs-App zusammenbringt. Repo: `luperttrading-lab/latein-seneca` (öffentlich).
 
 ## 1. Was es gibt
