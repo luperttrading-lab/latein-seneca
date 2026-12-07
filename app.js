@@ -12,7 +12,7 @@
 const KONFIG = Object.assign({ name: 'Seneca übersetzen', start: 'text', beispiel: false, eingebaut: true, speicher: 'seneca',
   webapp: false, weitergabe: false, artefakt: 'https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx' }, window.APP_KONFIG || {});
 const ARTEFAKT = KONFIG.artefakt;
-const WEBAPP = 'https://luperttrading-lab.github.io/latein-seneca/latein/';   // Offline-App „Latein Satz für Satz“
+const WEBAPP = 'https://luperttrading-lab.github.io/Latein-satz/';   // Offline-App „Latein Satz für Satz“ (Repo Latein-satz)
 const IM_ARTEFAKT = !!(window.claude && typeof window.claude.use === 'function');
 const VORSATZ = (KONFIG.speicher || 'seneca') + '.';
 const EINGEBAUT = KONFIG.eingebaut ? TEXTE : [];
@@ -301,6 +301,7 @@ function renderIntro() {
     <li>Jeder Satz wird in festen Schritten zerlegt, wie es die Lateindidaktik lehrt: erst Teilsätze, dann Prädikate, dann Subjekte, dann der Rest. Übersetzt wird zuletzt.</li>
     <li>Die Karte unter dem Text stellt die Aufgabe. Tippe die gesuchten Wörter im Text an, dann auf „Prüfen“. Falsch getippte Wörter erklärt dir die App.</li>
     <li>Ein Wort <b>lange drücken</b> schlägt es nach: erst Wörterbuch und Bedeutung, Form und Funktion deckst du auf, wenn du sie selbst bestimmt hast.</li>
+    <li>Gepunktet unterstrichene <b>Fachbegriffe</b> (etwa „finite Verbform“) antippen erklärt sie; alle stehen unter „Methode“.</li>
     <li>Jeder gelöste Schritt färbt den Satz wie im Schulbuch: <span class="probe"><span class="wort r-P">Prädikat</span> <span class="wort r-S">Subjekt</span> <span class="wort r-O">Objekt</span></span> …</li>
   </ol><button class="btn" data-act="intro-weg">Los geht’s</button></div>`;
 }
@@ -546,6 +547,7 @@ function renderMethode() {
   $('haupt').innerHTML = `
   <h2>Die Methode</h2>
   <p>Von links nach rechts Wort für Wort zu raten, scheitert an jedem langen Satz. Gute Übersetzer gehen immer in derselben Reihenfolge vor – so lange, bis es automatisch läuft. Genau diese Reihenfolge übt die App mit dir.</p>
+  <p class="leise">Gepunktet unterstrichene Fachbegriffe antippen: Es öffnet sich eine Erklärung mit Beispiel. Alle stehen im Verzeichnis weiter unten – oder hier: <span class="begriff" data-act="begriff-index" role="button" tabindex="0">alle Fachbegriffe</span>.</p>
   <ol class="schrittliste">
     <li><b>0 · Lesen</b>Den ganzen Satz lesen, am besten laut. Was weißt du schon aus dem Zusammenhang? Satzzeichen beachten.</li>
     <li><b>1 · Gliedern</b>Einleitewörter suchen: Subjunktionen (ut, cum, si, quod, quia, quoniam, ubi, dum, ne …), Relativpronomen (qui, quae, quod …), Fragewörter (quis, quid, quo, qua, quantus …). Jedes eröffnet einen Gliedsatz.<div class="pf">Ergebnis: das Satzbild – Hauptsatz links, Gliedsätze eingerückt.</div></li>
@@ -600,6 +602,9 @@ function renderMethode() {
     <li><b>Ohne App:</b> Buch, Bleistift, Checkliste daneben. Prädikate unterstreichen, Einleitewörter einkreisen, Gliedsätze einklammern.</li>
     <li><b>Vokabeln:</b> Alles, was du nachschlägst, landet unter „Vokabeln“. Genau das ist dein Lernbedarf – täglich fünf Minuten abfragen.</li>
   </ol>
+
+  <h3 id="begriffe">Fachbegriffe von A bis Z</h3>
+  <div class="chips verzeichnis">${begriffeAlphabetisch().map(begriffKnopf).join('')}</div>
 
   <h3>Deine Merksätze</h3>
   ${gesammelt.length ? '<ul>' + gesammelt.flatMap(({ s, wo }) => s.merke.map(m => `<li>${esc(m)} <span class="leise">(${esc(wo)})</span></li>`)).join('') + '</ul>'
@@ -671,6 +676,88 @@ function render() {
   else if (stand.tab === 'neu') renderNeu();
   else if (stand.tab === 'bibliothek' || !TEXT) renderBibliothek();
   else renderText();
+  verlinkeBegriffe($('haupt'));
+}
+
+// ───────────────────────────── Erklär-Verzeichnis: Fachbegriffe (begriffe.js) antippbar machen
+// Ein Ausdruck für alle Muster; mehrwortige und längere zuerst, damit „Ablativus absolutus“ vor „Ablativ“ greift.
+const BEGRIFF_TEILE = typeof BEGRIFFE === 'undefined' ? [] : Object.entries(BEGRIFFE).flatMap(([k, b]) => b.m.map(m => [k, m]))
+  .sort((a, b) => (/\\s/.test(b[1]) - /\\s/.test(a[1])) || b[1].length - a[1].length);
+const BEGRIFF_RE = BEGRIFF_TEILE.length
+  ? new RegExp('(?<!\\p{L})(?:' + BEGRIFF_TEILE.map(([, m]) => '(' + m + ')').join('|') + ')(?!\\p{L})', 'gu') : null;
+// Wo Begriffe verlinkt werden: Aufgaben, Tipps, Lösungen, Begründungen, Checkliste, Satzbild, Wortkarte, Methode
+const BEGRIFF_ORTE = '.frage, .tipp, .lehrer, .warum, .haken small, .zinfo, .begriffe, .schrittliste li, .tabelle td, .fallen li';
+
+function begriffBei(text) {   // → [{von, bis, k}] für jeden Fund im Text
+  const funde = [];
+  if (!BEGRIFF_RE) return funde;
+  BEGRIFF_RE.lastIndex = 0;
+  for (const m of text.matchAll(BEGRIFF_RE)) {
+    const g = m.findIndex((x, i) => i > 0 && x !== undefined);
+    funde.push({ von: m.index, bis: m.index + m[0].length, k: BEGRIFF_TEILE[g - 1][0] });
+  }
+  return funde;
+}
+
+function verlinkeBegriffe(wurzel) {
+  if (!BEGRIFF_RE || !wurzel) return;
+  for (const block of wurzel.querySelectorAll(BEGRIFF_ORTE)) {
+    if (block.parentElement?.closest(BEGRIFF_ORTE)) continue;   // innerer Block: schon mit dem äußeren erledigt
+    const gesehen = new Set(), knoten = [];
+    const gang = document.createTreeWalker(block, NodeFilter.SHOW_TEXT,
+      { acceptNode: n => n.parentElement.closest('.begriff, .wort, i, button:not(.option)') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    while (gang.nextNode()) knoten.push(gang.currentNode);
+    for (const n of knoten) {
+      const funde = begriffBei(n.data).filter(f => !gesehen.has(f.k) && gesehen.add(f.k));   // je Block nur der erste Fund
+      if (!funde.length) continue;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      for (const f of funde) {
+        frag.append(n.data.slice(pos, f.von));
+        const sp = document.createElement('span');
+        sp.className = 'begriff'; sp.dataset.act = 'begriff'; sp.dataset.b = f.k;
+        sp.setAttribute('role', 'button'); sp.tabIndex = 0;
+        sp.textContent = n.data.slice(f.von, f.bis);
+        frag.append(sp);
+        pos = f.bis;
+      }
+      frag.append(n.data.slice(pos));
+      n.replaceWith(frag);
+    }
+  }
+}
+
+const begriffKnopf = k => `<button class="chip" data-act="begriff" data-b="${k}">${esc(BEGRIFFE[k].t)}</button>`;
+const begriffeAlphabetisch = () => Object.keys(BEGRIFFE).sort((a, b) => BEGRIFFE[a].t.localeCompare(BEGRIFFE[b].t, 'de'));
+
+// Blatt mit der Erklärung. Liegt schon ein Blatt offen (Wortkarte, andere Erklärung), führt „Zurück“ dorthin.
+let blattStapel = [];
+function zeigeBegriff(k) {
+  const b = BEGRIFFE[k];
+  if (!b) return;
+  const offen = !$('blatt').hidden && $('blatt').classList.contains('an');
+  if (offen) blattStapel.push($('blatt').innerHTML.replace(/^<div class="griff"><\/div>/, ''));
+  const verwandt = (b.v || []).filter(x => BEGRIFFE[x]).map(begriffKnopf).join('');
+  // Endungen wie -mus nicht am Bindestrich umbrechen: in Lateinischem geschützter Bindestrich (U+2011)
+  const fest = html => html.replace(/<i>([\s\S]*?)<\/i>/g, (_, x) => '<i>' + x.replace(/-/g, '\u2011') + '</i>');
+  oeffneBlatt(`<div class="wlabel">Erklärung</div><h2 class="btitel">${esc(b.t)}</h2>
+    <p class="berkl">${fest(b.e)}</p>
+    <div class="wfeld"><div class="wlabel">Beispiel</div><div>${fest(b.b)}</div></div>
+    <div class="wfeld"><div class="wlabel">Woran erkennst du es?</div><div>${fest(b.w)}</div></div>
+    ${verwandt ? `<div class="wfeld"><div class="wlabel">Hängt zusammen mit</div><div class="chips">${verwandt}</div></div>` : ''}
+    <div class="knoepfe" style="margin-top:10px">
+      ${blattStapel.length ? '<button class="btn2" data-act="blatt-zurueck">← Zurück</button>' : ''}
+      <button class="btn2" data-act="begriff-index">Alle Begriffe</button>
+      <button class="btn rechts" data-act="schliessen">Schließen</button></div>`, true);
+}
+function zeigeBegriffIndex() {
+  const offen = !$('blatt').hidden && $('blatt').classList.contains('an');
+  if (offen) blattStapel.push($('blatt').innerHTML.replace(/^<div class="griff"><\/div>/, ''));
+  oeffneBlatt(`<h2>Fachbegriffe</h2><p class="leise">Antippen erklärt den Begriff mit Beispiel.</p>
+    <div class="chips">${begriffeAlphabetisch().map(begriffKnopf).join('')}</div>
+    <div class="knoepfe" style="margin-top:14px">
+      ${blattStapel.length ? '<button class="btn2" data-act="blatt-zurueck">← Zurück</button>' : ''}
+      <button class="btn rechts" data-act="schliessen">Schließen</button></div>`, true);
 }
 
 // ───────────────────────────── Bibliothek: alle Texte mit Foto, Fortschritt, zuletzt benutzt
@@ -809,15 +896,18 @@ function zeigeFotos(fotos, titel) {
 
 // ───────────────────────────── Blatt (Wortkarte, Übersicht)
 let blattTimer = null;
-function oeffneBlatt(html) {
+function oeffneBlatt(html, stapelBehalten) {
   clearTimeout(blattTimer);
+  if (!stapelBehalten) blattStapel = [];
   const b = $('blatt'), sch = $('schleier');
   b.innerHTML = '<div class="griff"></div>' + html;
+  verlinkeBegriffe(b);
   b.hidden = false; sch.hidden = false; void b.offsetWidth;
   b.classList.add('an'); sch.classList.add('an');
   b.scrollTop = 0;
 }
 function schliesseBlatt() {
+  blattStapel = [];
   const b = $('blatt'), sch = $('schleier');
   b.classList.remove('an'); sch.classList.remove('an');
   clearTimeout(blattTimer);
@@ -835,8 +925,8 @@ function zeigeWort(i) {
       <button class="stern ${stand.vok[key] ? 'an' : ''}" data-act="stern" data-i="${i}">${stand.vok[key] ? '★ in Vokabeln' : '☆ merken'}</button></div>
     <div class="wfeld"><div class="wlabel">Wörterbuch</div><div class="wlemma">${esc(wd.l)}</div></div>
     <div class="wfeld"><div class="wlabel">Bedeutung</div><div>${esc(wd.b)}</div></div>
-    ${offen ? `<div class="wfeld"><div class="wlabel">Form</div><div>${esc(wd.f)}</div></div>
-      <div class="wfeld"><div class="wlabel">Im Satz</div><div><span class="wrolle r-${wd.rolle}">${ROLLEN[wd.rolle]}</span> ${esc(wd.fn)}</div></div>`
+    ${offen ? `<div class="wfeld"><div class="wlabel">Form</div><div class="begriffe">${esc(wd.f)}</div></div>
+      <div class="wfeld"><div class="wlabel">Im Satz</div><div class="begriffe"><span class="wrolle r-${wd.rolle}">${ROLLEN[wd.rolle]}</span> ${esc(wd.fn)}</div></div>`
       : `<div class="wfeld"><p class="leise">Form und Funktion erst selbst bestimmen – dann aufdecken.</p>
       <button class="btn2 voll" data-act="aufdecken" data-i="${i}">Form &amp; Funktion aufdecken</button></div>`}
     <button class="btn voll" data-act="schliessen" style="margin-top:6px">Schließen</button>`);
@@ -1108,6 +1198,9 @@ document.addEventListener('click', e => {
     case 'weitergeben-alle': return zeigeWeitergabe(ALLE.filter(t => !EINGEBAUT.includes(t)).map(t => t.id));
     case 'weiter-kopieren': return kopiereWeitergabe();
     case 'schliessen': return schliesseBlatt();
+    case 'begriff': e.preventDefault(); return zeigeBegriff(el.dataset.b);   // preventDefault: in der Checkliste nicht den Haken setzen
+    case 'begriff-index': return zeigeBegriffIndex();
+    case 'blatt-zurueck': { const vorher = blattStapel.pop(); return vorher != null ? oeffneBlatt(vorher, true) : schliesseBlatt(); }
     case 'modus': stand.modus[s.id] = el.dataset.m; neueSitzung(); speichere(); return render();
     case 'intro-weg': stand.intro = true; speichere(); return render();
     case 'sokrates': return sokratesPruefen();

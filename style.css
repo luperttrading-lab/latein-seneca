@@ -424,3 +424,16 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .offline .klein { font-size: 13px; margin: 0; }
 .offline a, .willkommen a { color: var(--akzent); }
 .willkommen h2 { margin-top: 0; }
+
+/* Erklär-Verzeichnis: antippbare Fachbegriffe und ihr Blatt */
+.begriff { text-decoration: underline dotted; text-decoration-color: var(--akzent); text-decoration-thickness: 2px;
+  text-underline-offset: 3px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.begriff:active { background: color-mix(in srgb, var(--akzent) 15%, transparent); border-radius: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--linie); background: var(--karte); color: var(--text); border-radius: 999px;
+  padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+.chip:active { border-color: var(--akzent); }
+.verzeichnis { margin: 6px 0 18px; }
+.btitel { margin: 2px 0 8px; }
+.berkl { margin: 0 0 12px; line-height: 1.5; }
+.blatt i { font-family: var(--serif); }

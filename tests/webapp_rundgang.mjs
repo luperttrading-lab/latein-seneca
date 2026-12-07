@@ -1,5 +1,7 @@
-// Rundgang durch die Offline-App „Latein Satz für Satz“ (GitHub Pages, Ordner latein/, ohne Claude) im Handy-Format: leerer Start, Lektionen aus der
-// Zwischenablage, Umzug alter Seiten aus localStorage, „Weiter übersetzen“, Entfernen, Betrieb ohne Netz.
+// Rundgang durch die Offline-App „Latein Satz für Satz“ (GitHub Pages im Repo Latein-satz, ohne Claude) im Handy-Format: leerer Start,
+// Lektionen aus der Zwischenablage, Umzug alter Seiten aus localStorage, „Weiter übersetzen“, Entfernen, Betrieb ohne Netz.
+// Geprüft wird der Bau artefakt/offline/ (vorher node tools/baue_artefakt.mjs). Der Server bildet GitHub Pages nach: eine Adresse,
+// /latein-seneca/ = Seneca-Web-App (dieses Repo), /Latein-satz/ = Offline-App – Speicher und Caches teilen sich die Adresse.
 // Aufruf: node tests/webapp_rundgang.mjs [bildordner]   (startet selbst einen lokalen Server)
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -23,13 +25,18 @@ const lektionB = seite('lektion-b', 'Lektion B', S.slice(3, 5));
 const alteSeite = seite('alt-1', 'Alte Seite', S.slice(5, 7));
 
 const TYPEN = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const ORTE = { '/latein-seneca/': wurzel, '/Latein-satz/': join(wurzel, 'artefakt/offline/') };
 const server = createServer(async (req, res) => {
-  const pfad = join(wurzel, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
+  const weg = decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html');
+  const ort = Object.keys(ORTE).find(o => weg.startsWith(o));
+  if (!ort) { res.writeHead(404); res.end(); return; }
+  const pfad = join(ORTE[ort], weg.slice(ort.length));
   try { res.writeHead(200, { 'content-type': TYPEN[extname(pfad)] || 'text/plain' }); res.end(await readFile(pfad)); }
   catch { res.writeHead(404); res.end(); }
 }).listen(0);
-const wurzelUrl = `http://localhost:${server.address().port}/`;
-const url = wurzelUrl + 'latein/';
+const adresse = `http://localhost:${server.address().port}`;
+const wurzelUrl = adresse + '/latein-seneca/';
+const url = adresse + '/Latein-satz/';
 
 const fehler = [];
 const pruefe = (bed, text) => { if (!bed) fehler.push(text); };
@@ -37,7 +44,7 @@ const bilder = process.argv[2];
 if (bilder) await mkdir(bilder, { recursive: true });
 const browser = await chromium.launch();
 const kontext = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await kontext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: wurzelUrl.slice(0, -1) });
+await kontext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: adresse });
 const p = await kontext.newPage();
 p.on('pageerror', e => fehler.push('JS-Fehler: ' + e.message));
 p.on('console', m => { if (m.type() === 'error') fehler.push('Konsole: ' + m.text()); });

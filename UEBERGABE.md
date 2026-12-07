@@ -1,6 +1,6 @@
 # Übergabe: Übersetzungs-App ↔ Scan-App
 
-Stand 07.12.2026, Version 3.3. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
+Stand 07.12.2026, Version 3.4. Für eine andere Claude-Sitzung, die den Scanner (Begradigen von
 Buchfotos) mit der Übersetzungs-App zusammenbringt. Repo: `luperttrading-lab/latein-seneca` (öffentlich).
 
 ## 1. Was es gibt
@@ -10,7 +10,7 @@ Buchfotos) mit der Übersetzungs-App zusammenbringt. Repo: `luperttrading-lab/la
 | **Latein Satz für Satz** | https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz (Slug `65f6ef47-a6ef-4ae4-b461-88070fec3487`) | Hauptapp: Bibliothek, neue Seite per Foto, Übersetzen |
 | Seneca übersetzen | https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx (Slug `6c163df2-f56b-4903-abfa-a2cf5a92c521`) | gleiche App, Start im Seneca-Text |
 | Seneca-Web-App (GitHub Pages) | https://luperttrading-lab.github.io/latein-seneca/ | offline, ohne Claude, Seneca + Einfügen – bleibt so (Entscheidung des Nutzers, 07.12.2026) |
-| Offline-App „Latein Satz für Satz“ (GitHub Pages) | https://luperttrading-lab.github.io/latein-seneca/latein/ | offline, ohne Claude: Lektionen aus „Latein Satz für Satz“ einfügen und übersetzen; kein Seneca; eigener Gerätespeicher |
+| Offline-App „Latein Satz für Satz“ (GitHub Pages, Repo `Latein-satz`) | https://luperttrading-lab.github.io/Latein-satz/ | offline, ohne Claude: Lektionen aus „Latein Satz für Satz“ einfügen und übersetzen; kein Seneca; eigener Gerätespeicher. Gebaut hier (`artefakt/offline/`), liegt in der Wurzel von `Latein-satz` |
 
 Beide claude.ai-Apps entstehen aus denselben Quellen (`node tools/baue_artefakt.mjs` →
 `artefakt/latein.html`, `artefakt/seneca.html`). Fähigkeiten: `sample` mit Bildern, `db`, `user`, `assets`.
@@ -88,6 +88,7 @@ erlaubten CDNs (cdnjs, jsdelivr/npm, unpkg) – bei OpenCV.js an die Größe (�
 |---|---|
 | `index.html` | Gerüst, `APP_VERSION` (bei jeder Änderung hochzählen) |
 | `style.css` | Gestaltung hell/dunkel; Satzgliedfarben nach Schulbuch (Prädikat blau, Subjekt rot …) |
+| `begriffe.js` | Erklär-Verzeichnis der Fachbegriffe (seit 3.4), antippbar in Aufgaben, Lösungen, Wortkarte, Methode |
 | `daten.js` | eingebauter, von Hand analysierter Text (Seneca, De vita beata 1,1–2) – Datenformat oben in der Datei |
 | `pruefung.js` | formale Prüfung der Satzdaten (`Pruefung.pruefeText`, `pruefeSatz`) |
 | `werkstatt.js` | „Neue Seite“: Foto → Texterkennung (Claude) → Text prüfen → Analyse je Satz → Übernahme |

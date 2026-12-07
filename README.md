@@ -17,24 +17,30 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **Fachbegriffe erklärt (seit 3.4):** „finite Verbform“, „Prädikat“, „Ablativus absolutus“ … sind in Aufgaben, Tipps,
+  Lösungen, Checkliste, Satzbild, Wortkarte und auf der Methodenseite gepunktet unterstrichen. Antippen öffnet ein Blatt
+  mit Erklärung, Beispiel, „Woran erkennst du es?“ und verwandten Begriffen; das ganze Verzeichnis steht unter „Methode“.
+  Quelle: `begriffe.js`.
 
 ## Vier Fassungen aus denselben Dateien
 
 | | **Latein Satz für Satz** (claude.ai) | Seneca übersetzen (claude.ai) | Seneca-Web-App (GitHub Pages) | Offline-App „Latein Satz für Satz“ (GitHub Pages) |
 |---|---|---|---|---|
-| Link | https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz | https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx | https://luperttrading-lab.github.io/latein-seneca/ | https://luperttrading-lab.github.io/latein-seneca/latein/ |
+| Link | https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz | https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx | https://luperttrading-lab.github.io/latein-seneca/ | https://luperttrading-lab.github.io/Latein-satz/ (Repo `Latein-satz`) |
 | Start | Bibliothek, nur eigene Seiten | Übersetzen, mit eingebautem Seneca | Übersetzen, mit eingebautem Seneca | „Weiter übersetzen“ und Lektionen, ohne Seneca |
 | Fotos | gespeichert (`assets`), in der Bibliothek als Vorschau, groß ansehbar | ebenso | – | – |
 | Stand | im Claude-Konto, privat (`db`, `data/users/<id>/`) | ebenso, eigener Speicher | im Gerät: `seneca.*` (localStorage), Seiten in IndexedDB `seneca-seiten` | im Gerät: `latein.*`, IndexedDB `latein-seiten` – getrennt von Seneca |
 | Neue Seiten | Foto auswählen, aufnehmen oder einfügen; Claude über das eigene Konto; Knopf „Offline-App“ | ebenso, ohne „Offline-App“ | Einfügen einer fertigen Seite | Einfügen aus der Zwischenablage (eine oder mehrere) |
-| Offline | nein | nein | ja (`sw.js`) | ja (`latein/sw.js`) |
+| Offline | nein | nein | ja (`sw.js`) | ja (`offline/sw.js`) |
 
 `node tools/baue_artefakt.mjs` baut beide claude.ai-Fassungen als je ein vollständiges HTML-Dokument
 (`artefakt/latein.html`, `artefakt/seneca.html`) aus `index.html`, `style.css`, `pruefung.js`,
 `daten.js`, `werkstatt.js` und `app.js`; Name, Startansicht und ob Seneca eingebaut ist (`eingebaut`) setzt
 `window.APP_KONFIG`. Ohne `APP_KONFIG` gilt die Seneca-Web-App (`index.html`). Dasselbe Skript erzeugt
-`latein/index.html` für die Offline-App (lädt die gemeinsamen Dateien eine Ebene höher; Manifest und Service Worker
-liegen von Hand in `latein/`).
+`artefakt/offline/` für die Offline-App: `index.html` mit allem eingebettet, Manifest und Service Worker (Quellen in
+`offline/`), Symbole. Diesen Ordner in die Wurzel des Repos `luperttrading-lab/Latein-satz` kopieren und dort auf
+`main` bringen. Alle Pages des Kontos teilen sich eine Adresse: Gerätespeicher getrennt über `seneca.*`/`latein.*`,
+jeder Service Worker räumt nur eigene Caches.
 `daten.js` steckt trotzdem in allen Fassungen: `werkstatt.js` nimmt einen Seneca-Satz als Formatbeispiel für Claude.
 Fähigkeiten: `sample` (mit Bildern), `db`, `user`, `assets`. Lehrbuchtexte und Fotos liegen nur
 im privaten Konto-Speicher, nie im (öffentlichen) Repo.
@@ -48,6 +54,7 @@ Liegt als eigene App im Repo `luperttrading-lab/vokabeln`: https://luperttrading
 | Datei | Inhalt |
 |---|---|
 | `daten.js` | eingebauter Text: Wortanalysen, Teilsätze, Lernschritte, Übersetzungen |
+| `begriffe.js` | Erklär-Verzeichnis: Fachbegriffe mit Erkennungsmustern, Erklärung, Beispiel, Erkennungszeichen |
 | `pruefung.js` | formale Prüfung der Satzdaten – gemeinsam für App, Werkstatt, Tests |
 | `werkstatt.js` | Neue Seite per Foto: Begradigen, Erkennen, Prüfen, Analyse, Übernahme |
 | `scan.js` | Begradigt und beleuchtet Buchfotos gleichmäßig (`Scan.begradige`). **Erzeugte Datei** aus dem Repo `luperttrading-lab/Latein-satz` (`node tools/baue_scan.mjs` dort), hier nur kopiert – nicht von Hand ändern. Nur in den Artefakten eingebunden. |
@@ -60,9 +67,9 @@ Liegt als eigene App im Repo `luperttrading-lab/vokabeln`: https://luperttrading
 ## Prüfen
 
 ```
-node tests/pruefe_daten.mjs          # alle Verweise und Pflichtfelder in daten.js
+node tests/pruefe_daten.mjs          # alle Verweise und Pflichtfelder in daten.js, Verzeichnis begriffe.js
 node tests/app_rundgang.mjs          # Seneca-Web-App: Klick-Rundgang im Handy-Format (Playwright)
-node tests/webapp_rundgang.mjs       # Offline-App latein/: leerer Start, Einfügen, Umzug, Weiter übersetzen, offline, getrennt von Seneca
+node tests/webapp_rundgang.mjs       # Offline-App (Bau artefakt/offline/): leerer Start, Einfügen, Umzug, Weiter übersetzen, offline, getrennt von Seneca
 node tools/baue_artefakt.mjs && node tests/werkstatt_rundgang.mjs                 # Seneca-Fassung
 FASSUNG=latein node tests/werkstatt_rundgang.mjs                                  # Latein Satz für Satz
 ```

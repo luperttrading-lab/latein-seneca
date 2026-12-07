@@ -433,8 +433,21 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .offline a, .willkommen a { color: var(--akzent); }
 .willkommen h2 { margin-top: 0; }
 
+/* Erklär-Verzeichnis: antippbare Fachbegriffe und ihr Blatt */
+.begriff { text-decoration: underline dotted; text-decoration-color: var(--akzent); text-decoration-thickness: 2px;
+  text-underline-offset: 3px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.begriff:active { background: color-mix(in srgb, var(--akzent) 15%, transparent); border-radius: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--linie); background: var(--karte); color: var(--text); border-radius: 999px;
+  padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+.chip:active { border-color: var(--akzent); }
+.verzeichnis { margin: 6px 0 18px; }
+.btitel { margin: 2px 0 8px; }
+.berkl { margin: 0 0 12px; line-height: 1.5; }
+.blatt i { font-family: var(--serif); }
+
 </style>
-<script>const APP_VERSION = '3.3'; window.APP_KONFIG = {"name":"Latein Satz für Satz","start":"bibliothek","beispiel":false,"eingebaut":false,"weitergabe":true,"artefakt":"https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz"};</script>
+<script>const APP_VERSION = '3.4'; window.APP_KONFIG = {"name":"Latein Satz für Satz","start":"bibliothek","beispiel":false,"eingebaut":false,"weitergabe":true,"artefakt":"https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz"};</script>
 </head>
 <body>
 <header class="kopf">
@@ -1250,6 +1263,387 @@ const TEXTE = [{
   },
   ],
 }];
+
+'use strict';
+/* Erklär-Verzeichnis: Fachbegriffe der Satzanalyse. In Aufgaben, Lösungen, Wortkarten und auf der Methodenseite
+   werden sie antippbar (app.js: markiereBegriffe) und öffnen eine kurze Erklärung mit Beispiel.
+   Felder: t Titel · m Muster (reguläre Ausdrücke ohne Flags; Groß-/Kleinschreibung zählt, längere Begriffe zuerst
+   prüft app.js selbst) · e Erklärung · b Beispiel · w Woran erkennst du es? · v verwandte Begriffe (Schlüssel).
+   e, b und w dürfen <i> für Lateinisches enthalten – nur hier, nie aus fremden Daten. */
+const BEGRIFFE = {
+  finit: {
+    t: 'Finite Verbform',
+    m: ['[Ff]init\\p{L}*'],
+    e: 'Eine Verbform ist <b>finit</b> („bestimmt“), wenn sie eine Personalendung trägt: Man sieht an ihr Person (1., 2., 3.) und Numerus (Singular, Plural). Nur finite Formen können das Prädikat eines Satzes bilden. Nicht finit (infinit) sind Infinitive, Partizipien, Gerundium und Gerundiv.',
+    b: '<i>restituerant</i> „sie hatten wiederhergestellt“ – <i>-nt</i> zeigt 3. Person Plural, also finit. <i>perditum</i> allein ist ein Partizip (infinit); erst mit <i>est</i> entsteht die finite Form <i>perditum est</i> „ist zerstört worden“.',
+    w: 'Am Wortende steht eine Personalendung: <i>-o/-m, -s, -t, -mus, -tis, -nt</i>; im Passiv <i>-r, -ris, -tur, -mur, -mini, -ntur</i>; im Perfekt <i>-i, -isti, -it, -imus, -istis, -erunt</i>.',
+    v: ['personalendung', 'infinit', 'praedikat'],
+  },
+  infinit: {
+    t: 'Infinite Verbform',
+    m: ['[Ii]nfinit(?!iv)\\p{L}*'],
+    e: 'Verbformen <b>ohne</b> Personalendung: Infinitiv, Partizip, Gerundium, Gerundiv, Supinum. Sie können allein kein Prädikat sein, sondern hängen von einem finiten Verb ab oder gehören zu einem Nomen.',
+    b: '<i>vivere</i> „leben“ (Infinitiv), <i>perditum</i> „zerstört“ (Partizip), <i>legendo</i> „durch Lesen“ (Gerundium).',
+    w: 'Typische Ausgänge: <i>-re, -isse, -ri</i> (Infinitiv), <i>-ns/-ntis, -tus/-sus, -urus</i> (Partizip), <i>-nd-</i> (Gerundium, Gerundiv).',
+    v: ['finit', 'infinitiv', 'partizip', 'ndformen'],
+  },
+  personalendung: {
+    t: 'Personalendung',
+    m: ['Personalendung\\p{L}*'],
+    e: 'Die Endung des Verbs, die Person und Numerus anzeigt. Steht kein Subjekt da, steckt es in ihr.',
+    b: '<i>volunt</i> „sie wollen“ – <i>-nt</i> = 3. Person Plural. <i>vivimus</i> „wir leben“ – <i>-mus</i> = 1. Person Plural.',
+    w: 'Aktiv: <i>-o/-m, -s, -t, -mus, -tis, -nt</i>. Passiv: <i>-r, -ris, -tur, -mur, -mini, -ntur</i>. Perfekt Aktiv: <i>-i, -isti, -it, -imus, -istis, -erunt</i>.',
+    v: ['finit', 'subjekt'],
+  },
+  praedikat: {
+    t: 'Prädikat',
+    m: ['Prädikat(?!snomen)\\p{L}*'],
+    e: 'Die Satzaussage: was jemand tut oder was geschieht. Im Lateinischen ist das Prädikat eine finite Verbform, oft am Ende des Teilsatzes. Es kann aus mehreren Wörtern bestehen (<i>perditum est</i>) oder aus <i>esse</i> mit einem Prädikatsnomen. Jeder Teilsatz hat in der Regel genau ein Prädikat.',
+    b: '<i>Iudaei templum restituerant et muris muniverant.</i> – zwei Prädikate, also zwei Hauptsätze mit gemeinsamem Subjekt, verbunden durch <i>et</i>: „hatten wiederhergestellt“ und „hatten befestigt“.',
+    w: 'Finite Verbform suchen (Personalendung). Fehlt eins in einem Teilsatz, ist es meist <i>est/sunt</i> und weggelassen (Ellipse).',
+    v: ['finit', 'praedikatsnomen', 'subjekt', 'teilsatz'],
+  },
+  praedikatsnomen: {
+    t: 'Prädikatsnomen',
+    m: ['Prädikatsnom\\p{L}*'],
+    e: 'Ein Nomen oder Adjektiv, das mit einer Form von <i>esse</i> (auch <i>fieri, videri, appellari</i>) zusammen das Prädikat bildet. Es steht im selben Kasus wie das Subjekt, meist im Nominativ.',
+    b: '<i>Vita brevis est.</i> „Das Leben ist kurz.“ – <i>brevis</i> ist Prädikatsnomen.',
+    w: 'Ein Nominativ, der nicht Subjekt ist, neben <i>esse</i> oder einem Verb wie „werden, scheinen, genannt werden“.',
+    v: ['praedikat', 'subjekt', 'kng'],
+  },
+  subjekt: {
+    t: 'Subjekt',
+    m: ['Subjekt\\p{L}*'],
+    e: 'Der Satzgegenstand: Wer oder was tut etwas, wer oder was ist etwas? Das Subjekt steht im Nominativ und passt im Numerus zum Prädikat. Fehlt ein Nominativ, steckt das Subjekt in der Personalendung.',
+    b: '<i>Iudaei templum restituerant.</i> – <i>Iudaei</i> (Nominativ Plural) ist Subjekt zu <i>restituerant</i> (3. Person Plural). <i>Venit.</i> „Er kommt.“ – Subjekt in der Endung.',
+    w: 'Nominativ suchen, der im Numerus zum Prädikat passt. Vorsicht: Anrede (Vokativ), Prädikatsnomen und Neutra (Nominativ = Akkusativ) sehen ähnlich aus.',
+    v: ['praedikat', 'nominativ', 'personalendung'],
+  },
+  objekt: {
+    t: 'Objekt',
+    m: ['Objekt\\p{L}*', 'Ergänzung\\p{L}*'],
+    e: 'Eine Ergänzung, die das Prädikat verlangt: meist ein Akkusativobjekt (wen oder was?) oder ein Dativobjekt (wem?). Manche Verben verlangen einen Genitiv, Ablativ, Infinitiv oder eine Richtungsangabe. Das Wörterbuch zeigt, was ein Verb braucht.',
+    b: '<i>Iudaei templum restituerant.</i> – Wen oder was hatten sie wiederhergestellt? <i>templum</i>: Akkusativobjekt.',
+    w: 'Fragen, was das Verb „braucht“, damit der Satz vollständig ist.',
+    v: ['dativobjekt', 'akkusativ', 'adverbiale'],
+  },
+  dativobjekt: {
+    t: 'Dativobjekt',
+    m: ['Dativobjekt\\p{L}*'],
+    e: 'Ein Objekt im Dativ: wem? Oft bei Verben des Gebens, Sagens, Helfens, Schadens, Gehorchens.',
+    b: '<i>Tito nuntiavit</i> „er meldete dem Titus“ – <i>Tito</i> ist Dativobjekt.',
+    w: 'Dativ-Endungen: <i>-ae, -o, -i</i> (Singular), <i>-is, -ibus</i> (Plural) – nicht verwechseln mit Ablativ, der oft gleich aussieht.',
+    v: ['objekt', 'dativ'],
+  },
+  adverbiale: {
+    t: 'Adverbiale',
+    m: ['Adverbial\\p{L}*', 'Umstandsbestimmung\\p{L}*'],
+    e: 'Eine Umstandsbestimmung: Sie sagt, wann, wo, wie, womit oder warum etwas geschieht. Das Verb verlangt sie nicht – der Satz wäre auch ohne sie vollständig. Oft ein Ablativ, eine Präposition mit Nomen, ein Adverb oder ein Gliedsatz.',
+    b: '<i>eodem loco</i> „an derselben Stelle“ (Ablativ des Ortes); <i>a Babyloniis</i> „von den Babyloniern“ (Urheber beim Passiv).',
+    w: 'Frage nach den Umständen: wann? wo? wie? wodurch? warum? Ablativ ohne Präposition ist sehr oft Adverbiale.',
+    v: ['ablativ', 'objekt', 'ablabs'],
+  },
+  attribut: {
+    t: 'Attribut',
+    m: ['Attribut\\p{L}*', 'Beifügung\\p{L}*'],
+    e: 'Eine Beifügung zu einem Nomen, die es näher bestimmt: Adjektiv, Pronomen, Partizip, Genitiv oder Apposition. Ein adjektivisches Attribut stimmt in Kasus, Numerus und Genus mit seinem Bezugswort überein (KNG).',
+    b: '<i>templum vetus</i> „der alte Tempel“ (Adjektiv); <i>templum Hierosolymorum</i> „der Tempel Jerusalems“ (Genitiv).',
+    w: 'Frage: Was für ein …? Wessen …? Das Wort hängt an einem Nomen, nicht am Verb.',
+    v: ['kng', 'apposition', 'genitiv'],
+  },
+  apposition: {
+    t: 'Apposition',
+    m: ['Apposition\\p{L}*'],
+    e: 'Ein Nomen, das ein anderes Nomen im selben Kasus erläutert, oft zwischen Kommas.',
+    b: '<i>Sextus, unus e ducibus, …</i> „Sextus, einer der Anführer, …“ – <i>unus e ducibus</i> ist Apposition zu <i>Sextus</i>.',
+    w: 'Nomen im selben Kasus direkt neben einem anderen, meist durch Kommas abgegrenzt.',
+    v: ['attribut'],
+  },
+  konnektor: {
+    t: 'Konnektor',
+    m: ['Konnektor\\p{L}*'],
+    e: 'Ein Wort, das gleichrangige Teile verbindet: Wörter, Satzglieder oder ganze Hauptsätze. Ein Konnektor leitet keinen Gliedsatz ein.',
+    b: '<i>et, -que, atque, ac</i> „und“; <i>sed, autem</i> „aber“; <i>enim, nam</i> „denn“; <i>tamen</i> „dennoch“; <i>igitur</i> „also“.',
+    w: 'Steht zwischen zwei gleichartigen Teilen; nach ihm geht es auf derselben Ebene weiter.',
+    v: ['einleitewort', 'hauptsatz'],
+  },
+  einleitewort: {
+    t: 'Einleitewort',
+    m: ['Einleitew\\p{L}*'],
+    e: 'Das Wort, mit dem ein Gliedsatz beginnt: eine Subjunktion (<i>postquam, cum, ut, si, quod</i>), ein Relativpronomen (<i>qui, quae, quod</i>) oder ein Fragewort (<i>quis, cur, quomodo</i>). Es zeigt, wo ein Gliedsatz anfängt und welche Art er ist.',
+    b: '<i>Postquam templum perditum est, …</i> – <i>postquam</i> „nachdem“ leitet einen Gliedsatz ein.',
+    w: 'Beim Gliedern zuerst die Einleitewörter suchen – ihr Gliedsatz reicht bis zu seinem Prädikat.',
+    v: ['subjunktion', 'relativpronomen', 'gliedsatz'],
+  },
+  subjunktion: {
+    t: 'Subjunktion',
+    m: ['Subjunktion\\p{L}*'],
+    e: 'Ein Bindewort, das einen Gliedsatz einleitet und ihn einem anderen Satz unterordnet.',
+    b: '<i>postquam</i> „nachdem“, <i>cum</i> „als, weil, obwohl“, <i>ut</i> „dass, damit, wie“, <i>ne</i> „damit nicht“, <i>si</i> „wenn“, <i>quod, quia</i> „weil“, <i>dum</i> „während“, <i>ubi</i> „sobald“.',
+    w: 'Steht am Anfang eines Teilsatzes, dessen Prädikat meist am Ende kommt.',
+    v: ['einleitewort', 'gliedsatz', 'konnektor'],
+  },
+  relativpronomen: {
+    t: 'Relativpronomen und Relativsatz',
+    m: ['Relativpronom\\p{L}*', 'Relativs[aä]tz\\p{L}*', 'Relativ-\\s*und\\s+Fragew\\p{L}*'],
+    e: '<i>qui, quae, quod</i> „der, die, das; welcher“ leitet einen Relativsatz ein, der ein Nomen (Bezugswort) näher bestimmt. Genus und Numerus richten sich nach dem Bezugswort, der Kasus nach der Rolle im Relativsatz.',
+    b: '<i>templum, quod Iudaei restituerant</i> „der Tempel, den die Juden wiederhergestellt hatten“ – <i>quod</i>: Neutrum Singular wie <i>templum</i>, Akkusativ als Objekt.',
+    w: 'Formen von <i>qui, quae, quod</i> (<i>cuius, cui, quem, quam, quo, qua, quorum, quibus, quos, quas</i>). Am Satzanfang nach einem Punkt: relativer Satzanschluss.',
+    v: ['satzanschluss', 'gliedsatz', 'kng'],
+  },
+  satzanschluss: {
+    t: 'Relativer Satzanschluss',
+    m: ['[Rr]elativ\\p{L}*\\s+Satzanschluss\\p{L}*'],
+    e: 'Ein Relativpronomen am Anfang eines neuen Satzes (nach Punkt oder Semikolon) knüpft an das Vorige an. Man übersetzt es mit einem Demonstrativpronomen („dieser“) oder „er, sie, es“.',
+    b: '<i>Quae cum audivisset, …</i> „Als er dies gehört hatte, …“',
+    w: 'Form von <i>qui, quae, quod</i> direkt nach einem Punkt, oft vor <i>cum</i> oder <i>ubi</i>.',
+    v: ['relativpronomen'],
+  },
+  hauptsatz: {
+    t: 'Hauptsatz',
+    m: ['Hauptsatz\\p{L}*', 'Hauptsätz\\p{L}*'],
+    e: 'Ein Teilsatz, der für sich allein stehen kann: ohne Einleitewort, mit eigenem Prädikat. Übersetzt wird vom Hauptsatz aus.',
+    b: '<i>Postquam templum perditum est, <b>Iudaei eodem loco templum restituerant</b>.</i> – der fett gedruckte Teil ist der Hauptsatz.',
+    w: 'Teilsatz ohne Subjunktion, Relativpronomen oder Fragewort am Anfang. Prädikat meist im Indikativ (Ausnahme: Wunsch, Aufforderung).',
+    v: ['gliedsatz', 'teilsatz', 'praedikat'],
+  },
+  gliedsatz: {
+    t: 'Gliedsatz (Nebensatz)',
+    m: ['Gliedsatz\\p{L}*', 'Gliedsätz\\p{L}*', 'Nebensatz\\p{L}*', 'Nebensätz\\p{L}*'],
+    e: 'Ein abhängiger Teilsatz. Er vertritt ein Satzglied (zum Beispiel ein Adverbiale „nachdem …“ oder ein Objekt „dass …“) und beginnt mit einem Einleitewort. Gliedsätze können ineinander stecken.',
+    b: '<i>Postquam templum perditum est</i> „Nachdem der Tempel zerstört worden war“ – Gliedsatz, eingeleitet durch <i>postquam</i>.',
+    w: 'Einleitewort am Anfang, Prädikat meist am Ende. Satzbild: Gliedsätze werden eingerückt.',
+    v: ['einleitewort', 'hauptsatz', 'teilsatz'],
+  },
+  teilsatz: {
+    t: 'Teilsatz',
+    m: ['Teilsatz\\p{L}*', 'Teilsätz\\p{L}*'],
+    e: 'Jeder Abschnitt eines Satzgefüges mit eigenem Prädikat: ein Hauptsatz oder ein Gliedsatz. Gliedern heißt, die Grenzen der Teilsätze zu finden.',
+    b: '<i>Postquam templum perditum est, | Iudaei templum restituerant.</i> – zwei Teilsätze.',
+    w: 'So viele Teilsätze, wie es Prädikate gibt (außer bei Ellipse). Grenzen: Einleitewörter, Kommas, Konnektoren.',
+    v: ['hauptsatz', 'gliedsatz', 'praedikat'],
+  },
+  kng: {
+    t: 'KNG-Kongruenz',
+    m: ['KNG', 'Kongruenz\\p{L}*'],
+    e: 'Übereinstimmung in <b>K</b>asus, <b>N</b>umerus und <b>G</b>enus. Adjektive, Pronomen und Partizipien stehen in derselben KNG wie ihr Bezugswort. Die Endungen müssen dabei nicht gleich aussehen, weil die Wörter verschiedenen Deklinationen angehören können.',
+    b: '<i>templum vetus</i> – beide Nominativ Singular Neutrum, verschiedene Endungen. <i>poeta bonus</i> „ein guter Dichter“ – <i>-a</i> und <i>-us</i>, trotzdem beide Nominativ Singular maskulin.',
+    w: 'Für jedes Adjektiv oder Partizip fragen: Welches Nomen passt in Kasus, Numerus und Genus? Es kann weit entfernt stehen (Hyperbaton).',
+    v: ['kasus', 'numerus', 'genus', 'attribut', 'hyperbaton'],
+  },
+  kasus: {
+    t: 'Kasus',
+    m: ['Kasus'],
+    e: 'Der Fall eines Nomens. Latein hat sechs: Nominativ (wer?), Genitiv (wessen?), Dativ (wem?), Akkusativ (wen?), Ablativ (womit? wo? wann? wodurch?) und Vokativ (Anrede).',
+    b: '<i>templum</i> (Nominativ/Akkusativ), <i>templi</i> (Genitiv), <i>templo</i> (Dativ/Ablativ).',
+    w: 'An der Endung – oft mehrdeutig. Dann entscheidet der Satzzusammenhang.',
+    v: ['nominativ', 'genitiv', 'dativ', 'akkusativ', 'ablativ', 'vokativ'],
+  },
+  numerus: {
+    t: 'Numerus',
+    m: ['Numerus'],
+    e: 'Die Zahl: Singular (Einzahl) oder Plural (Mehrzahl). Subjekt und Prädikat stimmen im Numerus überein.',
+    b: '<i>templum est</i> (Singular) – <i>templa sunt</i> (Plural).',
+    w: 'Am Verb an der Personalendung, am Nomen an der Endung.',
+    v: ['kng', 'personalendung'],
+  },
+  genus: {
+    t: 'Genus',
+    m: ['Genus(?!\\s+verbi)'],
+    e: 'Das grammatische Geschlecht: maskulin, feminin oder neutrum. Es stimmt oft nicht mit dem Deutschen überein (<i>templum</i> ist neutrum, „der Tempel“ maskulin).',
+    b: '<i>murus</i> (m.) „Mauer“, <i>urbs</i> (f.) „Stadt“, <i>templum</i> (n.) „Tempel“.',
+    w: 'Steht im Wörterbuch. Neutra haben im Nominativ und Akkusativ dieselbe Form, im Plural auf <i>-a</i>.',
+    v: ['kng', 'genusverbi'],
+  },
+  genusverbi: {
+    t: 'Genus verbi (Aktiv, Passiv)',
+    m: ['Genus\\s+verbi', 'Aktiv\\p{L}*', 'Akt\\.', 'Passiv\\p{L}*', 'Pass\\.'],
+    e: '<b>Aktiv</b>: Das Subjekt handelt. <b>Passiv</b>: Mit dem Subjekt geschieht etwas. Wer handelt, steht beim Passiv mit <i>a/ab</i> + Ablativ (Personen) oder im bloßen Ablativ (Sachen).',
+    b: 'Aktiv: <i>Babylonii templum perdiderunt.</i> „Die Babylonier zerstörten den Tempel.“ Passiv: <i>Templum a Babyloniis perditum est.</i> „Der Tempel ist von den Babyloniern zerstört worden.“',
+    w: 'Passiv-Endungen <i>-r, -ris, -tur, -mur, -mini, -ntur</i>; Perfekt Passiv: Partizip (<i>-tus/-sus</i>) + Form von <i>esse</i>. Achtung Deponentien: passive Form, aktive Bedeutung.',
+    v: ['deponens', 'perfekt', 'partizip'],
+  },
+  deponens: {
+    t: 'Deponens',
+    m: ['Deponen\\p{L}*'],
+    e: 'Ein Verb mit passiven Formen, aber aktiver Bedeutung. Es hat die aktiven Formen „abgelegt“ (<i>deponere</i>).',
+    b: '<i>hortatur</i> „er ermahnt“, <i>locuti sunt</i> „sie haben gesprochen“, <i>sequi</i> „folgen“.',
+    w: 'Im Wörterbuch mit Passivform im Grundeintrag: <i>hortari, hortor, hortatus sum</i>.',
+    v: ['genusverbi'],
+  },
+  tempus: {
+    t: 'Tempus',
+    m: ['Tempus', 'Tempora'],
+    e: 'Die Zeitform des Verbs: Präsens, Imperfekt, Futur I (vom Präsensstamm); Perfekt, Plusquamperfekt, Futur II (vom Perfektstamm).',
+    b: '<i>restituunt</i> (Präsens), <i>restituebant</i> (Imperfekt), <i>restituerunt</i> (Perfekt), <i>restituerant</i> (Plusquamperfekt).',
+    w: 'Tempuszeichen zwischen Stamm und Endung: <i>-ba-</i> Imperfekt, <i>-bi-/-e-</i> Futur, <i>-era-</i> Plusquamperfekt, <i>-eri-</i> Futur II.',
+    v: ['perfekt', 'plusquamperfekt', 'imperfekt', 'futur', 'praesens'],
+  },
+  praesens: {
+    t: 'Präsens',
+    m: ['Präsens(?!stamm)', 'Präs\\.'],
+    e: 'Gegenwart. In Erzählungen auch als lebhaftes historisches Präsens für Vergangenes.',
+    b: '<i>vivere omnes beate volunt</i> „alle wollen glücklich leben“.',
+    w: 'Präsensstamm + Personalendung, kein Tempuszeichen.',
+    v: ['tempus'],
+  },
+  imperfekt: {
+    t: 'Imperfekt',
+    m: ['Imperfekt\\p{L}*', 'Impf\\.'],
+    e: 'Vergangenheit, die andauert, sich wiederholt oder den Hintergrund schildert. Deutsch meist Präteritum.',
+    b: '<i>Iudaei templum defendebant</i> „Die Juden verteidigten den Tempel“ (längere Zeit).',
+    w: 'Tempuszeichen <i>-ba-</i> (<i>laudabat, audiebant</i>); Konjunktiv Imperfekt: Infinitiv + Endung (<i>laudaret</i>).',
+    v: ['tempus', 'perfekt'],
+  },
+  perfekt: {
+    t: 'Perfekt',
+    m: ['Perfekt(?!stamm)\\p{L}*', 'Perf\\.'],
+    e: 'Abgeschlossene Handlung in der Vergangenheit. In Erzählungen deutsch meist mit Präteritum übersetzen, sonst mit Perfekt.',
+    b: 'Aktiv: <i>Babylonii templum perdiderunt</i> „zerstörten“. Passiv: <i>templum perditum est</i> „wurde zerstört / ist zerstört worden“.',
+    w: 'Aktiv: Perfektstamm (oft mit <i>-v-, -u-, -s-</i> oder Dehnung) + <i>-i, -isti, -it, -imus, -istis, -erunt</i>. Passiv: Partizip Perfekt Passiv + <i>sum, es, est …</i>',
+    v: ['tempus', 'plusquamperfekt', 'genusverbi'],
+  },
+  plusquamperfekt: {
+    t: 'Plusquamperfekt',
+    m: ['Plusquamperfekt\\p{L}*', 'Plusqpf\\.', 'Plqpf\\.'],
+    e: 'Vorvergangenheit: Die Handlung liegt vor einer anderen Handlung in der Vergangenheit. Deutsch: „hatte …“ oder „war …“.',
+    b: '<i>Iudaei templum restituerant</i> „Die Juden hatten den Tempel wiederhergestellt“.',
+    w: 'Aktiv: Perfektstamm + <i>-eram, -eras, -erat, -eramus, -eratis, -erant</i>. Passiv: Partizip Perfekt Passiv + <i>eram, eras, erat …</i>; Konjunktiv: <i>-isse-</i> (<i>restituisset</i>).',
+    v: ['tempus', 'perfekt'],
+  },
+  futur: {
+    t: 'Futur',
+    m: ['Futur\\p{L}*', 'Fut\\.'],
+    e: 'Zukunft. Futur I: „wird …“. Futur II (vollendete Zukunft): „wird … haben“, im Deutschen meist mit Perfekt oder Präsens übersetzt.',
+    b: '<i>laudabit</i> „er wird loben“; <i>si venerit</i> „wenn er gekommen ist“ (Futur II).',
+    w: 'Futur I: <i>-bo, -bis, -bit</i> (a- und e-Konjugation), <i>-am, -es, -et</i> (übrige). Futur II: Perfektstamm + <i>-ero, -eris, -erit …</i>',
+    v: ['tempus'],
+  },
+  modus: {
+    t: 'Modus',
+    m: ['Modus', 'Modi'],
+    e: 'Die Aussageweise: Indikativ (Wirklichkeit), Konjunktiv (Möglichkeit, Wunsch, Abhängigkeit) oder Imperativ (Befehl).',
+    b: '<i>venit</i> „er kommt“ (Indikativ), <i>veniat</i> „er soll kommen / möge kommen“ (Konjunktiv), <i>veni!</i> „komm!“ (Imperativ).',
+    w: 'Konjunktiv-Kennzeichen: siehe Konjunktiv. Imperativ: reiner Stamm oder <i>-te</i>.',
+    v: ['indikativ', 'konjunktiv'],
+  },
+  indikativ: {
+    t: 'Indikativ',
+    m: ['Indikativ\\p{L}*', 'Ind\\.'],
+    e: 'Die Wirklichkeitsform: Etwas wird als Tatsache hingestellt. Normalfall im Hauptsatz.',
+    b: '<i>templum restituerant</i> „sie hatten den Tempel wiederhergestellt“.',
+    w: 'Keine Konjunktiv-Kennzeichen.',
+    v: ['modus', 'konjunktiv'],
+  },
+  konjunktiv: {
+    t: 'Konjunktiv',
+    m: ['Konjunktiv\\p{L}*', 'Konj\\.(?!\\s*\\(?[a-z]-)'],
+    e: 'Die Möglichkeitsform. Im Hauptsatz drückt er Wunsch, Aufforderung oder Möglichkeit aus. Im Gliedsatz ist er oft nur durch das Einleitewort bedingt (<i>ut, ne, cum</i>, indirekte Frage) und wird deutsch mit Indikativ übersetzt.',
+    b: '<i>Eamus!</i> „Lasst uns gehen!“ – <i>Cum hoc audivisset, …</i> „Als er dies gehört hatte, …“ (Indikativ im Deutschen).',
+    w: 'Präsens: <i>-e-</i> statt <i>-a-</i> (<i>laudet</i>), sonst <i>-a-</i> (<i>audiat, veniat</i>). Imperfekt: Infinitiv + Endung (<i>laudaret</i>). Perfekt: <i>-eri-</i> (<i>laudaverit</i>). Plusquamperfekt: <i>-isse-</i> (<i>laudavisset</i>).',
+    v: ['modus', 'indikativ', 'indirektefrage', 'utsaetze'],
+  },
+  infinitiv: {
+    t: 'Infinitiv',
+    m: ['Infinitiv\\p{L}*'],
+    e: 'Die Grundform des Verbs („leben, gelebt haben“). Er ist infinit, kann Subjekt oder Objekt sein und bildet mit einem Akkusativ den AcI.',
+    b: '<i>vivere omnes beate volunt</i> „alle wollen glücklich leben“ – <i>vivere</i> ist Objekt zu <i>volunt</i>.',
+    w: 'Präsens Aktiv <i>-re</i>, Präsens Passiv <i>-ri/-i</i>, Perfekt Aktiv <i>-isse</i>, Perfekt Passiv <i>-tum esse</i>.',
+    v: ['infinit', 'aci'],
+  },
+  aci: {
+    t: 'AcI (Akkusativ mit Infinitiv)',
+    m: ['AcI'],
+    e: 'Nach Verben des Sagens, Denkens, Wissens und Wahrnehmens steht ein Akkusativ mit einem Infinitiv. Der Akkusativ ist dabei das Subjekt, der Infinitiv das Prädikat eines „dass“-Satzes.',
+    b: '<i>Titus templum servari voluit.</i> „Titus wollte, dass der Tempel bewahrt wird.“ – <i>Dicit Iudaeos fortes esse.</i> „Er sagt, dass die Juden tapfer sind.“',
+    w: 'Verb wie <i>dicere, putare, scire, videre, audire, velle, iubere</i> + Akkusativ + Infinitiv. Infinitiv Präsens: gleichzeitig; Perfekt: vorzeitig; Futur (<i>-urum esse</i>): nachzeitig.',
+    v: ['infinitiv', 'akkusativ'],
+  },
+  partizip: {
+    t: 'Partizip',
+    m: ['Partizip(?!ium)\\p{L}*', 'PPP', 'PPA', 'PFA'],
+    e: 'Ein Verbaladjektiv: Es gehört zu einem Nomen (KNG) und enthält zugleich eine Handlung. PPP (Partizip Perfekt Passiv) – vorzeitig und passiv; PPA (Partizip Präsens Aktiv) – gleichzeitig und aktiv; PFA (Partizip Futur Aktiv) – nachzeitig.',
+    b: '<i>templum a Babyloniis perditum</i> „der von den Babyloniern zerstörte Tempel“ (PPP); <i>milites pugnantes</i> „die kämpfenden Soldaten“ (PPA).',
+    w: 'PPP <i>-tus, -sus</i> (<i>-a, -um</i>); PPA <i>-ns, -ntis</i>; PFA <i>-urus</i>. Übersetzen als Relativsatz („der …“), Gliedsatz („nachdem, weil, während …“) oder wörtlich.',
+    v: ['pc', 'ablabs', 'kng'],
+  },
+  pc: {
+    t: 'Participium coniunctum (PC)',
+    m: ['Participium\\s+coniunctum', 'PC(?![\\p{L}])'],
+    e: 'Ein Partizip, das in KNG mit einem Satzglied „verbunden“ ist (meist Subjekt oder Objekt) und eine eigene Handlung ausdrückt. Es wird oft als Gliedsatz übersetzt.',
+    b: '<i>Titus templum incensum vidit.</i> „Titus sah den Tempel, der angezündet worden war.“ / „… nachdem er angezündet worden war.“',
+    w: 'Partizip mit Bezugswort im Satz, das nicht im Ablativ absolutus steht. Zeitverhältnis: PPP vorzeitig, PPA gleichzeitig.',
+    v: ['partizip', 'ablabs'],
+  },
+  ablabs: {
+    t: 'Ablativus absolutus',
+    m: ['Ablativus\\s+absolutus', 'Ablativi\\s+absoluti', 'Abl\\.\\s*abs\\.'],
+    e: 'Ein Nomen und ein Partizip im Ablativ, die vom übrigen Satz „losgelöst“ sind: Kein Verb verlangt diesen Ablativ. Er bildet eine eigene Aussage und wird meist als Gliedsatz übersetzt (nachdem, weil, während, obwohl).',
+    b: '<i>Templo incenso Iudaei fugerunt.</i> „Nachdem der Tempel angezündet worden war, flohen die Juden.“',
+    w: 'Nomen im Ablativ + Partizip im Ablativ in KNG, oft am Satzanfang. Auch ohne Partizip: <i>Tito duce</i> „unter der Führung des Titus“.',
+    v: ['partizip', 'ablativ', 'pc'],
+  },
+  ndformen: {
+    t: 'nd-Formen (Gerundium, Gerundiv)',
+    m: ['nd-Form\\p{L}*', 'Gerundi\\p{L}*'],
+    e: '<b>Gerundium</b>: substantiviertes Verb („das Lesen“), nur im Singular, nicht im Nominativ. <b>Gerundiv</b>: Verbaladjektiv in KNG zu einem Nomen. Mit <i>esse</i> drückt das Gerundiv eine Notwendigkeit aus: „muss … werden“.',
+    b: '<i>ars legendi</i> „die Kunst des Lesens“ (Gerundium); <i>Carthago delenda est</i> „Karthago muss zerstört werden“ (Gerundiv + esse); <i>ad templum servandum</i> „um den Tempel zu bewahren“.',
+    w: 'Kennzeichen <i>-nd-</i> zwischen Stamm und Endung: <i>legendi, legendo, legendum, delenda</i>.',
+    v: ['partizip', 'infinit'],
+  },
+  indirektefrage: {
+    t: 'Indirekte Frage',
+    m: ['[Ii]ndirekt\\p{L}*\\s+Frage\\p{L}*'],
+    e: 'Eine abhängige Frage nach einem Verb des Fragens, Wissens, Sagens oder Sehens. Sie steht im Konjunktiv, wird deutsch aber mit Indikativ übersetzt.',
+    b: '<i>Nescio, quid faciat.</i> „Ich weiß nicht, was er tut.“',
+    w: 'Fragewort (<i>quis, quid, cur, ubi, quomodo, num, -ne</i>) + Konjunktiv, abhängig von einem Verb wie <i>quaerere, scire, nescire, videre</i>.',
+    v: ['konjunktiv', 'einleitewort'],
+  },
+  utsaetze: {
+    t: 'ut-Sätze',
+    m: ['ut-S[aä]tz\\p{L}*', 'Konsekutivs\\p{L}*', 'Finals\\p{L}*', 'Begehrs\\p{L}*'],
+    e: '<i>ut</i> mit Konjunktiv leitet verschiedene Gliedsätze ein: Finalsatz „damit“ (Absicht), Begehrsatz „dass“ (nach Verben des Bittens, Forderns), Konsekutivsatz „so dass“ (Folge, meist nach <i>ita, tam, sic, adeo, tantus, talis</i>). Verneint: <i>ne</i> (final, Begehr) oder <i>ut non</i> (konsekutiv). <i>ut</i> mit Indikativ heißt „wie“ oder „sobald“.',
+    b: '<i>Venit, ut templum videret.</i> „Er kam, um den Tempel zu sehen.“ – <i>Tam fortes erant, ut vincerent.</i> „Sie waren so tapfer, dass sie siegten.“',
+    w: 'Steht vorher ein „so“-Wort, ist es meist konsekutiv. Modus des <i>ut</i>-Satzes prüfen: Konjunktiv oder Indikativ?',
+    v: ['konjunktiv', 'subjunktion'],
+  },
+  nominativ: { t: 'Nominativ', m: ['Nominativ\\p{L}*', 'Nom\\.'],
+    e: '1. Fall: wer oder was? Kasus des Subjekts und des Prädikatsnomens.',
+    b: '<i>Iudaei</i> „die Juden“ (Nominativ Plural) in <i>Iudaei templum restituerant</i>.',
+    w: 'Grundform im Wörterbuch; im Plural oft <i>-i, -ae, -es, -a</i>.', v: ['kasus', 'subjekt'] },
+  genitiv: { t: 'Genitiv', m: ['Genitiv\\p{L}*', 'Gen\\.'],
+    e: '2. Fall: wessen? Meist Attribut zu einem Nomen (Besitz, Zugehörigkeit, Teil).',
+    b: '<i>templum Hierosolymorum</i> „der Tempel Jerusalems“; <i>unus e ducibus</i> = <i>unus ducum</i> „einer der Anführer“.',
+    w: 'Endungen <i>-ae, -i, -is, -us, -ei</i> (Singular), <i>-arum, -orum, -um, -uum, -erum</i> (Plural).', v: ['kasus', 'attribut'] },
+  dativ: { t: 'Dativ', m: ['Dativ(?!objekt)\\p{L}*', 'Dat\\.'],
+    e: '3. Fall: wem? Meist Dativobjekt; auch Dativ des Vorteils („für jemanden“) oder des Besitzers bei <i>esse</i> (<i>mihi est</i> „ich habe“).',
+    b: '<i>Tito nuntiavit</i> „er meldete dem Titus“.',
+    w: 'Endungen <i>-ae, -o, -i, -ui, -ei</i> (Singular), <i>-is, -ibus</i> (Plural) – im Plural gleich wie der Ablativ.', v: ['kasus', 'dativobjekt'] },
+  akkusativ: { t: 'Akkusativ', m: ['Akkusativ\\p{L}*', 'Akk\\.'],
+    e: '4. Fall: wen oder was? Meist Akkusativobjekt; nach Präpositionen wie <i>ad, in</i> (wohin?), <i>per, post, propter</i>; im AcI Subjekt des Infinitivs.',
+    b: '<i>templum restituerant</i> – <i>templum</i> ist Akkusativobjekt.',
+    w: 'Endungen <i>-am, -um, -em</i> (Singular), <i>-as, -os, -es, -us, -a</i> (Plural). Neutrum: wie Nominativ.', v: ['kasus', 'objekt', 'aci'] },
+  ablativ: { t: 'Ablativ', m: ['Ablativ(?!us\\s+abs|i\\s+abs)\\p{L}*', 'Abl\\.(?!\\s*abs)'],
+    e: '5. Fall, den es im Deutschen nicht gibt. Er antwortet auf womit? wodurch? wo? wann? woher? – meist ein Adverbiale. Deutsch mit Präposition übersetzen: „mit, durch, in, an, von“.',
+    b: '<i>eodem loco</i> „an derselben Stelle“; <i>muris</i> „mit Mauern“; <i>a Babyloniis</i> „von den Babyloniern“.',
+    w: 'Endungen <i>-a, -o, -e, -i, -u</i> (Singular), <i>-is, -ibus</i> (Plural). Präpositionen <i>a/ab, e/ex, de, cum, sine, pro, prae</i>.', v: ['kasus', 'adverbiale', 'ablabs'] },
+  vokativ: { t: 'Vokativ (Anrede)', m: ['Vokativ\\p{L}*', 'Anrede\\p{L}*'],
+    e: 'Der Fall der Anrede. Er gehört zu keinem Satzglied und steht oft zwischen Kommas.',
+    b: '<i>Vivere, Gallio frater, omnes beate volunt.</i> „Alle, Bruder Gallio, wollen glücklich leben.“',
+    w: 'Name oder Person zwischen Kommas; meist wie der Nominativ, bei <i>-us</i> auf <i>-e</i> (<i>Marce</i>).', v: ['kasus', 'subjekt'] },
+  ellipse: { t: 'Ellipse', m: ['Ellipse\\p{L}*'],
+    e: 'Auslassung eines Wortes, das man aus dem Zusammenhang ergänzt – oft eine Form von <i>esse</i> oder ein Prädikat, das schon im vorigen Teilsatz stand.',
+    b: '<i>Omnia praeclara rara.</i> „Alles Großartige [ist] selten.“',
+    w: 'Ein Teilsatz ohne Prädikat: <i>est/sunt</i> ergänzen oder das Verb aus dem Nachbarsatz.', v: ['praedikat'] },
+  hyperbaton: { t: 'Hyperbaton', m: ['Hyperbat\\p{L}*', 'Getrennt Stehende\\p{L}*'],
+    e: 'Sperrung: Zusammengehörige Wörter (etwa Adjektiv und Nomen) stehen weit auseinander. Nur KNG zeigt, was zusammengehört.',
+    b: '<i>magnam Titus cepit urbem</i> – <i>magnam … urbem</i> „die große Stadt“.',
+    w: 'Bei jedem Adjektiv und Partizip fragen, zu welchem Nomen es in KNG passt – auch weiter weg.', v: ['kng'] },
+  litotes: { t: 'Litotes', m: ['Litotes'],
+    e: 'Verneinung des Gegenteils, um etwas zu betonen: „nicht klein“ = „ziemlich groß“.',
+    b: '<i>non ignorare</i> „sehr wohl wissen“; <i>non nulli</i> „einige“.',
+    w: '<i>non</i>/<i>haud</i> + verneintes Wort (<i>in-, ne-</i>).', v: [] },
+};
 
 // scan.js – Buchseite aus einem Foto begradigen und gleichmäßig ausleuchten.
 // ERZEUGT von tools/baue_scan.mjs aus kern/ und tools/scan-huelle.js (Repo luperttrading-lab/Latein-satz).
@@ -3059,7 +3453,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
 const KONFIG = Object.assign({ name: 'Seneca übersetzen', start: 'text', beispiel: false, eingebaut: true, speicher: 'seneca',
   webapp: false, weitergabe: false, artefakt: 'https://claude.ai/artifact/EM8QYEVRPWn95FFsMkh4tx' }, window.APP_KONFIG || {});
 const ARTEFAKT = KONFIG.artefakt;
-const WEBAPP = 'https://luperttrading-lab.github.io/latein-seneca/latein/';   // Offline-App „Latein Satz für Satz“
+const WEBAPP = 'https://luperttrading-lab.github.io/Latein-satz/';   // Offline-App „Latein Satz für Satz“ (Repo Latein-satz)
 const IM_ARTEFAKT = !!(window.claude && typeof window.claude.use === 'function');
 const VORSATZ = (KONFIG.speicher || 'seneca') + '.';
 const EINGEBAUT = KONFIG.eingebaut ? TEXTE : [];
@@ -3348,6 +3742,7 @@ function renderIntro() {
     <li>Jeder Satz wird in festen Schritten zerlegt, wie es die Lateindidaktik lehrt: erst Teilsätze, dann Prädikate, dann Subjekte, dann der Rest. Übersetzt wird zuletzt.</li>
     <li>Die Karte unter dem Text stellt die Aufgabe. Tippe die gesuchten Wörter im Text an, dann auf „Prüfen“. Falsch getippte Wörter erklärt dir die App.</li>
     <li>Ein Wort <b>lange drücken</b> schlägt es nach: erst Wörterbuch und Bedeutung, Form und Funktion deckst du auf, wenn du sie selbst bestimmt hast.</li>
+    <li>Gepunktet unterstrichene <b>Fachbegriffe</b> (etwa „finite Verbform“) antippen erklärt sie; alle stehen unter „Methode“.</li>
     <li>Jeder gelöste Schritt färbt den Satz wie im Schulbuch: <span class="probe"><span class="wort r-P">Prädikat</span> <span class="wort r-S">Subjekt</span> <span class="wort r-O">Objekt</span></span> …</li>
   </ol><button class="btn" data-act="intro-weg">Los geht’s</button></div>`;
 }
@@ -3593,6 +3988,7 @@ function renderMethode() {
   $('haupt').innerHTML = `
   <h2>Die Methode</h2>
   <p>Von links nach rechts Wort für Wort zu raten, scheitert an jedem langen Satz. Gute Übersetzer gehen immer in derselben Reihenfolge vor – so lange, bis es automatisch läuft. Genau diese Reihenfolge übt die App mit dir.</p>
+  <p class="leise">Gepunktet unterstrichene Fachbegriffe antippen: Es öffnet sich eine Erklärung mit Beispiel. Alle stehen im Verzeichnis weiter unten – oder hier: <span class="begriff" data-act="begriff-index" role="button" tabindex="0">alle Fachbegriffe</span>.</p>
   <ol class="schrittliste">
     <li><b>0 · Lesen</b>Den ganzen Satz lesen, am besten laut. Was weißt du schon aus dem Zusammenhang? Satzzeichen beachten.</li>
     <li><b>1 · Gliedern</b>Einleitewörter suchen: Subjunktionen (ut, cum, si, quod, quia, quoniam, ubi, dum, ne …), Relativpronomen (qui, quae, quod …), Fragewörter (quis, quid, quo, qua, quantus …). Jedes eröffnet einen Gliedsatz.<div class="pf">Ergebnis: das Satzbild – Hauptsatz links, Gliedsätze eingerückt.</div></li>
@@ -3647,6 +4043,9 @@ function renderMethode() {
     <li><b>Ohne App:</b> Buch, Bleistift, Checkliste daneben. Prädikate unterstreichen, Einleitewörter einkreisen, Gliedsätze einklammern.</li>
     <li><b>Vokabeln:</b> Alles, was du nachschlägst, landet unter „Vokabeln“. Genau das ist dein Lernbedarf – täglich fünf Minuten abfragen.</li>
   </ol>
+
+  <h3 id="begriffe">Fachbegriffe von A bis Z</h3>
+  <div class="chips verzeichnis">${begriffeAlphabetisch().map(begriffKnopf).join('')}</div>
 
   <h3>Deine Merksätze</h3>
   ${gesammelt.length ? '<ul>' + gesammelt.flatMap(({ s, wo }) => s.merke.map(m => `<li>${esc(m)} <span class="leise">(${esc(wo)})</span></li>`)).join('') + '</ul>'
@@ -3718,6 +4117,88 @@ function render() {
   else if (stand.tab === 'neu') renderNeu();
   else if (stand.tab === 'bibliothek' || !TEXT) renderBibliothek();
   else renderText();
+  verlinkeBegriffe($('haupt'));
+}
+
+// ───────────────────────────── Erklär-Verzeichnis: Fachbegriffe (begriffe.js) antippbar machen
+// Ein Ausdruck für alle Muster; mehrwortige und längere zuerst, damit „Ablativus absolutus“ vor „Ablativ“ greift.
+const BEGRIFF_TEILE = typeof BEGRIFFE === 'undefined' ? [] : Object.entries(BEGRIFFE).flatMap(([k, b]) => b.m.map(m => [k, m]))
+  .sort((a, b) => (/\\s/.test(b[1]) - /\\s/.test(a[1])) || b[1].length - a[1].length);
+const BEGRIFF_RE = BEGRIFF_TEILE.length
+  ? new RegExp('(?<!\\p{L})(?:' + BEGRIFF_TEILE.map(([, m]) => '(' + m + ')').join('|') + ')(?!\\p{L})', 'gu') : null;
+// Wo Begriffe verlinkt werden: Aufgaben, Tipps, Lösungen, Begründungen, Checkliste, Satzbild, Wortkarte, Methode
+const BEGRIFF_ORTE = '.frage, .tipp, .lehrer, .warum, .haken small, .zinfo, .begriffe, .schrittliste li, .tabelle td, .fallen li';
+
+function begriffBei(text) {   // → [{von, bis, k}] für jeden Fund im Text
+  const funde = [];
+  if (!BEGRIFF_RE) return funde;
+  BEGRIFF_RE.lastIndex = 0;
+  for (const m of text.matchAll(BEGRIFF_RE)) {
+    const g = m.findIndex((x, i) => i > 0 && x !== undefined);
+    funde.push({ von: m.index, bis: m.index + m[0].length, k: BEGRIFF_TEILE[g - 1][0] });
+  }
+  return funde;
+}
+
+function verlinkeBegriffe(wurzel) {
+  if (!BEGRIFF_RE || !wurzel) return;
+  for (const block of wurzel.querySelectorAll(BEGRIFF_ORTE)) {
+    if (block.parentElement?.closest(BEGRIFF_ORTE)) continue;   // innerer Block: schon mit dem äußeren erledigt
+    const gesehen = new Set(), knoten = [];
+    const gang = document.createTreeWalker(block, NodeFilter.SHOW_TEXT,
+      { acceptNode: n => n.parentElement.closest('.begriff, .wort, i, button:not(.option)') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    while (gang.nextNode()) knoten.push(gang.currentNode);
+    for (const n of knoten) {
+      const funde = begriffBei(n.data).filter(f => !gesehen.has(f.k) && gesehen.add(f.k));   // je Block nur der erste Fund
+      if (!funde.length) continue;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      for (const f of funde) {
+        frag.append(n.data.slice(pos, f.von));
+        const sp = document.createElement('span');
+        sp.className = 'begriff'; sp.dataset.act = 'begriff'; sp.dataset.b = f.k;
+        sp.setAttribute('role', 'button'); sp.tabIndex = 0;
+        sp.textContent = n.data.slice(f.von, f.bis);
+        frag.append(sp);
+        pos = f.bis;
+      }
+      frag.append(n.data.slice(pos));
+      n.replaceWith(frag);
+    }
+  }
+}
+
+const begriffKnopf = k => `<button class="chip" data-act="begriff" data-b="${k}">${esc(BEGRIFFE[k].t)}</button>`;
+const begriffeAlphabetisch = () => Object.keys(BEGRIFFE).sort((a, b) => BEGRIFFE[a].t.localeCompare(BEGRIFFE[b].t, 'de'));
+
+// Blatt mit der Erklärung. Liegt schon ein Blatt offen (Wortkarte, andere Erklärung), führt „Zurück“ dorthin.
+let blattStapel = [];
+function zeigeBegriff(k) {
+  const b = BEGRIFFE[k];
+  if (!b) return;
+  const offen = !$('blatt').hidden && $('blatt').classList.contains('an');
+  if (offen) blattStapel.push($('blatt').innerHTML.replace(/^<div class="griff"><\/div>/, ''));
+  const verwandt = (b.v || []).filter(x => BEGRIFFE[x]).map(begriffKnopf).join('');
+  // Endungen wie -mus nicht am Bindestrich umbrechen: in Lateinischem geschützter Bindestrich (U+2011)
+  const fest = html => html.replace(/<i>([\s\S]*?)<\/i>/g, (_, x) => '<i>' + x.replace(/-/g, '\u2011') + '</i>');
+  oeffneBlatt(`<div class="wlabel">Erklärung</div><h2 class="btitel">${esc(b.t)}</h2>
+    <p class="berkl">${fest(b.e)}</p>
+    <div class="wfeld"><div class="wlabel">Beispiel</div><div>${fest(b.b)}</div></div>
+    <div class="wfeld"><div class="wlabel">Woran erkennst du es?</div><div>${fest(b.w)}</div></div>
+    ${verwandt ? `<div class="wfeld"><div class="wlabel">Hängt zusammen mit</div><div class="chips">${verwandt}</div></div>` : ''}
+    <div class="knoepfe" style="margin-top:10px">
+      ${blattStapel.length ? '<button class="btn2" data-act="blatt-zurueck">← Zurück</button>' : ''}
+      <button class="btn2" data-act="begriff-index">Alle Begriffe</button>
+      <button class="btn rechts" data-act="schliessen">Schließen</button></div>`, true);
+}
+function zeigeBegriffIndex() {
+  const offen = !$('blatt').hidden && $('blatt').classList.contains('an');
+  if (offen) blattStapel.push($('blatt').innerHTML.replace(/^<div class="griff"><\/div>/, ''));
+  oeffneBlatt(`<h2>Fachbegriffe</h2><p class="leise">Antippen erklärt den Begriff mit Beispiel.</p>
+    <div class="chips">${begriffeAlphabetisch().map(begriffKnopf).join('')}</div>
+    <div class="knoepfe" style="margin-top:14px">
+      ${blattStapel.length ? '<button class="btn2" data-act="blatt-zurueck">← Zurück</button>' : ''}
+      <button class="btn rechts" data-act="schliessen">Schließen</button></div>`, true);
 }
 
 // ───────────────────────────── Bibliothek: alle Texte mit Foto, Fortschritt, zuletzt benutzt
@@ -3856,15 +4337,18 @@ function zeigeFotos(fotos, titel) {
 
 // ───────────────────────────── Blatt (Wortkarte, Übersicht)
 let blattTimer = null;
-function oeffneBlatt(html) {
+function oeffneBlatt(html, stapelBehalten) {
   clearTimeout(blattTimer);
+  if (!stapelBehalten) blattStapel = [];
   const b = $('blatt'), sch = $('schleier');
   b.innerHTML = '<div class="griff"></div>' + html;
+  verlinkeBegriffe(b);
   b.hidden = false; sch.hidden = false; void b.offsetWidth;
   b.classList.add('an'); sch.classList.add('an');
   b.scrollTop = 0;
 }
 function schliesseBlatt() {
+  blattStapel = [];
   const b = $('blatt'), sch = $('schleier');
   b.classList.remove('an'); sch.classList.remove('an');
   clearTimeout(blattTimer);
@@ -3882,8 +4366,8 @@ function zeigeWort(i) {
       <button class="stern ${stand.vok[key] ? 'an' : ''}" data-act="stern" data-i="${i}">${stand.vok[key] ? '★ in Vokabeln' : '☆ merken'}</button></div>
     <div class="wfeld"><div class="wlabel">Wörterbuch</div><div class="wlemma">${esc(wd.l)}</div></div>
     <div class="wfeld"><div class="wlabel">Bedeutung</div><div>${esc(wd.b)}</div></div>
-    ${offen ? `<div class="wfeld"><div class="wlabel">Form</div><div>${esc(wd.f)}</div></div>
-      <div class="wfeld"><div class="wlabel">Im Satz</div><div><span class="wrolle r-${wd.rolle}">${ROLLEN[wd.rolle]}</span> ${esc(wd.fn)}</div></div>`
+    ${offen ? `<div class="wfeld"><div class="wlabel">Form</div><div class="begriffe">${esc(wd.f)}</div></div>
+      <div class="wfeld"><div class="wlabel">Im Satz</div><div class="begriffe"><span class="wrolle r-${wd.rolle}">${ROLLEN[wd.rolle]}</span> ${esc(wd.fn)}</div></div>`
       : `<div class="wfeld"><p class="leise">Form und Funktion erst selbst bestimmen – dann aufdecken.</p>
       <button class="btn2 voll" data-act="aufdecken" data-i="${i}">Form &amp; Funktion aufdecken</button></div>`}
     <button class="btn voll" data-act="schliessen" style="margin-top:6px">Schließen</button>`);
@@ -4155,6 +4639,9 @@ document.addEventListener('click', e => {
     case 'weitergeben-alle': return zeigeWeitergabe(ALLE.filter(t => !EINGEBAUT.includes(t)).map(t => t.id));
     case 'weiter-kopieren': return kopiereWeitergabe();
     case 'schliessen': return schliesseBlatt();
+    case 'begriff': e.preventDefault(); return zeigeBegriff(el.dataset.b);   // preventDefault: in der Checkliste nicht den Haken setzen
+    case 'begriff-index': return zeigeBegriffIndex();
+    case 'blatt-zurueck': { const vorher = blattStapel.pop(); return vorher != null ? oeffneBlatt(vorher, true) : schliesseBlatt(); }
     case 'modus': stand.modus[s.id] = el.dataset.m; neueSitzung(); speichere(); return render();
     case 'intro-weg': stand.intro = true; speichere(); return render();
     case 'sokrates': return sokratesPruefen();

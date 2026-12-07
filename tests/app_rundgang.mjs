@@ -34,7 +34,7 @@ seite.on('console', m => { if (m.type() === 'error') fehler.push('Konsole: ' + m
 if (bilder) await mkdir(bilder, { recursive: true });
 const foto = async name => { if (bilder) await seite.screenshot({ path: `${bilder}/${name}.png`, fullPage: false }); };
 
-// Seneca-Web-App (index.html); die Offline-App „Latein Satz für Satz“ (latein/) prüft tests/webapp_rundgang.mjs.
+// Seneca-Web-App (index.html); die Offline-App „Latein Satz für Satz“ (Repo Latein-satz) prüft tests/webapp_rundgang.mjs.
 await seite.goto(url);
 await seite.waitForSelector('#latein .wort');
 const wort = (form, nr = 1) => seite.locator('#latein .wort', { hasText: new RegExp(`^${form}$`) }).nth(nr - 1);
@@ -65,7 +65,21 @@ pruefe(await seite.locator('.satzbild[open] .zeile').count() === 5, 'Satzbild Sa
 await foto('03-gegliedert');
 await seite.click('[data-act=weiter]');
 
-// Schritt 2: Prädikate
+// Schritt 2: Prädikate. Erst die Fachbegriffe der Aufgabe: antippbar, Erklärung im Blatt, verwandte Begriffe, Zurück
+const begriffe = await seite.locator('.frage .begriff').evaluateAll(els => els.map(e => e.dataset.b + ':' + e.textContent));
+pruefe(begriffe.includes('praedikat:Prädikate') && begriffe.includes('finit:finiten'), 'Aufgabe: Begriffe nicht antippbar: ' + begriffe.join(', '));
+await seite.click('.frage .begriff[data-b=finit]');
+await seite.waitForSelector('.blatt.an .btitel');
+pruefe((await seite.locator('.blatt .btitel').innerText()) === 'Finite Verbform', 'Erklärung: falscher Titel');
+pruefe((await seite.locator('.blatt').innerText()).includes('Personalendung'), 'Erklärung: Text fehlt');
+await foto('02b-begriff');
+await seite.click('.blatt .chip[data-b=personalendung]');
+pruefe((await seite.locator('.blatt .btitel').innerText()) === 'Personalendung', 'Erklärung: verwandter Begriff öffnet nicht');
+await seite.click('.blatt [data-act=blatt-zurueck]');
+pruefe((await seite.locator('.blatt .btitel').innerText()) === 'Finite Verbform', 'Erklärung: Zurück führt nicht zur vorigen');
+await seite.click('.blatt [data-act=schliessen]');
+await seite.waitForTimeout(350);
+pruefe(await seite.locator('#latein .wort.sel').count() === 0 && (await seite.locator('.zaehler').innerText()).includes('Schritt 2'), 'Erklärung: verändert die Aufgabe');
 for (const f of ['volunt', 'sit', 'efficiat', 'caligant']) await wort(f).click();
 await seite.click('[data-act=pruefen]');
 pruefe(await seite.locator('.punkt.ok').count() === 1, 'Prädikat-Schritt sollte „auf Anhieb“ zählen');
@@ -98,6 +112,12 @@ await wort('caligant').click();
 await seite.waitForSelector('.blatt.an');
 pruefe((await seite.locator('.blatt').innerText()).includes('im Dunkeln tappen'), 'Wortkarte zeigt Bedeutung nicht');
 await foto('06-wortkarte');
+// Begriffe in Form und Funktion der Wortkarte: Erklärung, Zurück führt zur Wortkarte
+pruefe(await seite.locator('.blatt .begriffe .begriff').count() >= 2, 'Wortkarte: Form/Funktion ohne antippbare Begriffe');
+await seite.locator('.blatt .begriffe .begriff').first().click();
+await seite.waitForSelector('.blatt [data-act=blatt-zurueck]');
+await seite.click('.blatt [data-act=blatt-zurueck]');
+pruefe((await seite.locator('.blatt').innerText()).includes('im Dunkeln tappen'), 'Wortkarte: Zurück aus der Erklärung fehlt');
 await seite.click('.blatt [data-act=schliessen]');
 
 // Alle Sätze: Satzbild freischalten, Lösung jedes Schritts zeigen – darf nirgends werfen
@@ -116,9 +136,25 @@ for (let k = 2; k <= 8; k++) {
 // Selbstständig-Modus und Methode/Vokabeln
 await seite.click('[data-act=modus][data-m=selbst]');
 pruefe(await seite.locator('.haken li').count() === 8, 'Checkliste fehlt');
+// Begriff in der Checkliste antippen: Erklärung ja, Haken nein
+await seite.locator('.haken .begriff').first().click();
+await seite.waitForSelector('.blatt.an .btitel');
+pruefe(await seite.locator('.haken input:checked').count() === 0, 'Checkliste: Begriff antippen setzt den Haken');
+await seite.click('.blatt [data-act=schliessen]');
+await seite.waitForTimeout(350);
 await foto('08-selbst');
 await seite.click('[data-tab=methode]');
 pruefe((await seite.locator('h2').first().innerText()).includes('Methode'), 'Methode-Seite fehlt');
+// Verzeichnis: jeder Begriff aus begriffe.js genau einmal; sein Titel wird als er selbst erkannt
+const { BEGRIFFE } = await import('data:text/javascript,' + encodeURIComponent(readFileSync(join(wurzel, 'begriffe.js'), 'utf8') + '\nexport { BEGRIFFE };'));
+const verzeichnis = await seite.locator('.verzeichnis .chip').evaluateAll(els => els.map(e => e.dataset.b));
+pruefe(verzeichnis.length === Object.keys(BEGRIFFE).length && new Set(verzeichnis).size === verzeichnis.length, `Verzeichnis: ${verzeichnis.length} statt ${Object.keys(BEGRIFFE).length} Begriffe`);
+const fremd = await seite.evaluate(titel => titel.filter(([k, t]) => {
+  const d = document.createElement('div'); d.innerHTML = '<p class="frage"></p>'; d.firstChild.textContent = t;
+  verlinkeBegriffe(d); return d.querySelector('.begriff')?.dataset.b !== k;
+}).map(([k, t]) => k + ' („' + t + '“)'), Object.entries(BEGRIFFE).map(([k, b]) => [k, b.t]));
+pruefe(!fremd.length, 'Verzeichnis: Titel nicht als eigener Begriff erkannt: ' + fremd.join(', '));
+pruefe(await seite.locator('.schrittliste .begriff').count() >= 10, 'Methode: Schrittliste ohne antippbare Begriffe');
 await foto('09-methode');
 await seite.click('[data-tab=vokabeln]');
 pruefe(await seite.locator('.vzeile').count() >= 1, 'Nachgeschlagenes Wort nicht in Vokabeln');
