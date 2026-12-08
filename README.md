@@ -17,6 +17,13 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **3.11 – Analyse macht von selbst weiter (Entscheidung des Nutzers 08.12.2026):** Wird die Seite geschlossen, während
+  Sätze laufen (in der Claude-App: Ansicht zu, zurück in den Chat), beendet die Plattform die Seite samt Analyse –
+  Hintergrundarbeit gibt es dort nicht. Laufende Sätze stehen deshalb als „läuft“ im Konto; beim nächsten Öffnen der App
+  startet die Analyse der offenen Sätze ohne Knopfdruck. „Anhalten“ und fertige Läufe hinterlassen kein „läuft“ und
+  starten nichts. Die Karte „In Arbeit“ in der Bibliothek zählt mit („läuft gerade“). Behoben: Nach einem Abbruch blieb
+  „Claude denkt nach …“ an den Sätzen stehen, obwohl nichts lief (die Anzeige `info` wurde mitgespeichert) – jetzt
+  „wartet“. Test in `tests/werkstatt_rundgang.mjs` (Neuladen mitten im Lauf; ohne die Änderung schlägt er an).
 - **3.10 – Werkstatt (Entscheidung des Nutzers 08.12.2026):**
   - *Begradigt-Kennzeichen:* Mit dem Foto wird gespeichert, ob es begradigt ist (`st.begradigt`, je Foto true/false).
     Öffnet man eine angefangene Seite wieder, sagt Schritt 1 „Gespeichertes Foto, begradigt“ bzw. „nicht begradigt“

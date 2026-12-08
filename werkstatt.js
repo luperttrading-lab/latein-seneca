@@ -222,6 +222,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
   async function analysiereEinheit(i, frisch) {
     const e = st.einheiten[i], nWoerter = woerterIn(e.text);
     e.status = 'laeuft'; e.fehler = []; e.info = 'Claude denkt nach …'; zeigeListe();
+    sichere();                                   // „läuft“ im Konto: wird die Seite geschlossen, geht es beim Öffnen von selbst weiter
     const ctl = new AbortController(); laufend.add(ctl);
     const opts = (rund) => {
       const o = { modelTier: 'complex', signal: ctl.signal,
@@ -245,13 +246,20 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       e.fehler = err?.code === 'cancelled' ? [] : [meldung(err)];
       if (endgueltig(err?.code)) throw err;
     } finally {
-      laufend.delete(ctl); e.info = ''; sichere(); zeigeListe();
+      laufend.delete(ctl); e.info = ''; sichere(); zeigeListe(); zeigeKarte();
     }
   }
 
+  // Karte „In Arbeit“ in der Bibliothek mitzählen lassen, falls sie gerade zu sehen ist
+  function zeigeKarte() {
+    const k = document.querySelector('.tkarte.arbeit .tstand'), a = inArbeit();
+    if (k && a) k.textContent = standText(a);
+  }
+  const standText = a => `${a.fertig} von ${a.n} Sätzen analysiert – ${a.laeuft ? 'läuft gerade' : 'weitermachen'}`;
+
   async function analysiereAlle(nur) {
     if (analyseLaeuft) return;
-    analyseLaeuft = true; st.phase = Math.max(st.phase, 3); sichere(); zeige();
+    analyseLaeuft = true; st.phase = Math.max(st.phase, 3); sichere(); zeige(); zeigeKarte();
     await halteWach();
     const offen = st.einheiten.map((e, i) => i).filter(i => (nur ? i === nur.i : st.einheiten[i].status !== 'fertig'));
     let abbruch = null;
@@ -265,7 +273,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     analyseLaeuft = false;
     lasseSchlafen();
     if (st.einheiten.length && st.einheiten.every(e => e.status === 'fertig')) st.phase = 4;
-    sichere(); zeige();
+    sichere(); zeige(); zeigeKarte();
     if (abbruch) status('ws-s4-status', meldung(abbruch));
     else if (st.phase === 4) api.$('ws-s4')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -544,19 +552,23 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
   function init(a) {
     api = a;
     st = Object.assign(leer(), api.laden() || {});
-    // Ein unterbrochener Lauf gilt als wartend; aufgehobene Antworten nach einer Korrektur der Prüfung neu prüfen
+    // Ein unterbrochener Lauf (Seite geschlossen, während Sätze liefen) geht von selbst weiter;
+    // „Anhalten“ und fertige Läufe hinterlassen kein „läuft“. Aufgehobene Antworten nach einer Korrektur der Prüfung neu prüfen.
+    const unterbrochen = st.einheiten.some(e => e.status === 'laeuft');
     st.einheiten.forEach((e, i) => {
+      delete e.info;                             // Anzeige eines abgebrochenen Laufs („Claude denkt nach …“) nicht stehen lassen
       if (e.status === 'laeuft') e.status = 'offen';
       if (e.status === 'fehler' && e.roh && !pruefeEinheit(i, e.roh).length) { e.status = 'fertig'; e.satz = e.roh; e.fehler = []; delete e.roh; }
     });
     if (st.einheiten.length && st.einheiten.every(e => e.status === 'fertig')) st.phase = 4;
+    if (unterbrochen && st.phase === 3) setTimeout(() => analysiereAlle(), 0);
   }
 
   // Für die Bibliothek: die angefangene Seite (oder null)
   function inArbeit() {
     if (!st.einheiten.length) return null;
-    return { werk: st.werk, stelle: st.stelle, fotos: st.fotos || [], n: st.einheiten.length, fertig: st.einheiten.filter(e => e.status === 'fertig').length, text: st.einheiten[0].text };
+    return { werk: st.werk, stelle: st.stelle, fotos: st.fotos || [], n: st.einheiten.length, fertig: st.einheiten.filter(e => e.status === 'fertig').length, text: st.einheiten[0].text, laeuft: analyseLaeuft };
   }
 
-  return { init, render, inArbeit, laeuft: () => analyseLaeuft, fortschritt };
+  return { init, render, inArbeit, standText, laeuft: () => analyseLaeuft, fortschritt };
 })();

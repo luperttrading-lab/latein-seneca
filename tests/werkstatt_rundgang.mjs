@@ -61,6 +61,7 @@ await seite.addInitScript(({ SAETZE, einheiten }) => {
       // Einheit 1 ohne Stellenangabe – so liefert Claude Lehrbuchtexte ohne Abschnittszahlen
       return { autor: '', werk: 'De vita beata', stelle: 'Kapitel 1, Abschnitt 1', einheiten: einheiten.map((e, i) => (i === 0 ? { text: e.text } : e)), unsicher: ['inpellit'] };
     }
+    if (window.__haengt) await new Promise(() => {});           // Seite wird mitten in der Analyse geschlossen
     const n = Number(input.match(/Analysiere NUR Einheit (\d+)/)[1]);
     const nachbesserung = input.includes('hatte Fehler:');
     aufrufe.push({ art: 'analyse', n, nachbesserung, cache: opts.cache, stil: input.includes('übersetzt vorab') });
@@ -82,6 +83,8 @@ await seite.addInitScript(({ SAETZE, einheiten }) => {
       const d = lade(); d[pfad] = JSON.parse(JSON.stringify(data));
       // Test: eine früher schon begradigt gespeicherte Seite nachstellen (die App überschreibt den Stand beim Verlassen)
       if (sessionStorage.getItem('fakeGerade') && pfad.endsWith('/werkstatt') && d[pfad].fotos?.length) d[pfad].begradigt = [true];
+      // Test: Stand einer Seite, deren Anzeige aus einem abgebrochenen Lauf stehen blieb (nichts läuft mehr)
+      if (sessionStorage.getItem('fakeInfo') && pfad.endsWith('/werkstatt') && d[pfad].einheiten?.length) { d[pfad].phase = 3; d[pfad].einheiten.forEach(e => { e.status = 'offen'; e.info = 'Claude denkt nach …'; }); }
       sichere(d); schreibe.push(pfad);
     },
     async delete() { const d = lade(); delete d[pfad]; sichere(d); },
@@ -402,6 +405,34 @@ await seite.click('#ws-neu1');
 await seite.waitForFunction(() => !document.querySelector('#ws-einheiten .einheit'));
 await seite.click('[data-tab=bibliothek]');
 pruefe(await seite.locator('.tkarte.arbeit').count() === 0, 'Verwerfen: Seite steht noch in der Bibliothek');
+
+// Geschlossen während der Analyse: beim Öffnen geht es von selbst weiter; stehengebliebene Anzeigen verschwinden
+await neueSeite();
+await seite.locator('#ws-s1 details summary').click();
+await seite.fill('#ws-rohtext', 'Vivere, Gallio frater, omnes beate volunt.');
+await seite.click('#ws-erkennen');
+await seite.waitForSelector('#ws-einheiten .einheit');
+await seite.evaluate(() => sessionStorage.setItem('fakeInfo', '1'));
+await seite.waitForTimeout(800);
+await seite.reload(); await geladen();
+await seite.evaluate(() => sessionStorage.removeItem('fakeInfo'));
+await neueSeite();
+await seite.waitForTimeout(300);
+const liste = await seite.locator('#ws-fortschritt').innerText();
+pruefe(!liste.includes('denkt nach') && (liste.match(/wartet/g) || []).length === 3, 'Weiter: alte Anzeige „Claude denkt nach“ bleibt stehen: ' + liste.replace(/\s+/g, ' '));
+pruefe(await seite.evaluate(() => window.__aufrufe.length) === 0, 'Weiter: ohne unterbrochenen Lauf von selbst analysiert');
+pruefe(await seite.locator('#ws-weiter').isVisible(), 'Weiter: Knopf „Fehlende analysieren“ fehlt');
+await seite.evaluate(() => { window.__haengt = true; });
+await seite.click('#ws-weiter');
+await seite.waitForFunction(() => Object.entries(JSON.parse(sessionStorage.getItem('fakedb') || '{}')).some(([k, v]) => k.endsWith('/werkstatt') && v.einheiten?.filter(e => e.status === 'laeuft').length === 2), null, { timeout: 5000 })
+  .catch(() => fehler.push('Weiter: laufende Sätze nicht als „läuft“ gespeichert'));
+await seite.click('[data-tab=bibliothek]');
+await seite.reload(); await geladen();
+await seite.waitForFunction(() => window.__aufrufe.filter(a => a.art === 'analyse').length >= 3, null, { timeout: 10000 }).catch(() => fehler.push('Weiter: Analyse geht nach dem Öffnen nicht von selbst weiter'));
+await seite.waitForFunction(() => document.querySelector('.tkarte.arbeit .tstand')?.textContent.includes('3 von 3'), null, { timeout: 10000 })
+  .catch(async () => fehler.push('Weiter: Karte in der Bibliothek zählt nicht mit: ' + await seite.locator('.tkarte.arbeit').innerText().catch(() => '–')));
+await seite.click('[data-act=neue-seite]');
+await seite.locator('#ws-neu').click(); await seite.locator('#ws-neu').click();
 
 // Dunkelmodus
 await seite.emulateMedia({ colorScheme: 'dark' });

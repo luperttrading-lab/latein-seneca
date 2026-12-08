@@ -814,7 +814,7 @@ function renderBibliothek() {
       <span class="tbild">${bildHtml(arbeit.fotos, arbeit.text.split(' ')[0])}</span>
       <span class="tinfo"><span class="tmarke">In Arbeit</span><span class="ttitel">${esc(arbeit.werk || 'Neue Seite')}</span>
         <span class="tunter">${esc(arbeit.stelle || '')}</span>
-        <span class="tstand">${arbeit.fertig} von ${arbeit.n} Sätzen analysiert – weitermachen</span></span></button>` : ''}
+        <span class="tstand">${esc(Werkstatt.standText(arbeit))}</span></span></button>` : ''}
     ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel, Lektion oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
     ${ALLE.length ? `<ul class="regal" id="regal">${regalHtml()}</ul>` : ''}
     ${kannPakete() ? `<div class="karte offlinekarte"><div class="wlabel">Offline-App</div>
