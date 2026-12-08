@@ -186,6 +186,42 @@ try {
   pruefe(leerText.includes('Ohne Kontrolle starten') && !leerText.includes('Lektionen rüber'), 'Leer: Anleitung nennt den Hintergrund-Weg nicht');
   await foto('w6-leer');
 
+  // 6c) Entferntes kommt beim Öffnen nicht zurück (bis 3.14 holte jedes Öffnen alles wieder)
+  await p.reload(); await geladen();
+  await p.click('[data-tab=bibliothek]');
+  await p.waitForTimeout(2500);
+  pruefe(await karten().count() === 0, 'Entfernt: Lektionen kommen beim Öffnen zurück: ' + await karten().count());
+  // Dieselbe Seite zweimal abgeschickt (zwei Aufträge, zwei Kennungen, gleicher Wortlaut): nur eine Lektion
+  for (const id of ['lektion-e1', 'lektion-e2']) paketDatei.eintraege.push({ ...verschluesseleUmschlagNode(JSON.stringify(seite(id, 'Lektion E', S.slice(1, 3))), PW), auftrag: id });
+  await p.reload(); await geladen();
+  await p.click('[data-tab=bibliothek]');
+  await p.waitForFunction(() => document.querySelectorAll('.regal .tkarte').length >= 1, null, { timeout: 15000 });
+  await p.waitForTimeout(1500);
+  pruefe(await karten().count() === 1, 'Doppelt abgeschickt: nicht genau eine Lektion: ' + await karten().count());
+  // Liegt das Doppel schon auf dem Gerät (Stand 3.14): die unberührte Fassung geht, die angefangene bleibt
+  await ablage(JSON.stringify([seite('lektion-f1', 'Lektion F', S.slice(0, 1)), seite('lektion-f2', 'Lektion F', S.slice(0, 1))]));
+  await p.click('[data-act=lektion-einfuegen]');
+  await p.waitForFunction(() => document.querySelectorAll('.regal .tkarte').length === 3);
+  await karten().filter({ hasText: 'Lektion F' }).last().locator('[data-act=oeffne]').click();
+  await p.waitForSelector('#latein .wort');
+  await p.click('[data-act=modus][data-m=selbst]');
+  await p.fill('#ueb', 'Meine Arbeit');
+  await p.click('[data-tab=bibliothek]');
+  await p.click('[data-act=holen]');
+  await p.waitForFunction(() => document.getElementById('hol-status')?.textContent.includes('doppelte entfernt'), null, { timeout: 15000 });
+  pruefe(await karten().count() === 2, 'Doppel auf dem Gerät: nicht aufgeräumt: ' + await karten().count());
+  pruefe((await p.locator('#hol-status').innerText()).includes('entfernte bleiben weg'), 'Holen: Hinweis auf Entferntes fehlt: ' + await p.locator('#hol-status').innerText());
+  await karten().filter({ hasText: 'Lektion F' }).locator('[data-act=oeffne]').click();
+  await p.waitForSelector('#ueb');
+  pruefe(await p.inputValue('#ueb') === 'Meine Arbeit', 'Doppel auf dem Gerät: die angefangene Fassung ist weg');
+  await p.click('[data-tab=bibliothek]');
+  await foto('w7-doppel');
+  // „Entfernte wieder holen“ bringt C und D zurück, aber kein zweites E und kein zweites F
+  await p.click('[data-act=holen-entfernte]');
+  await p.waitForFunction(() => document.querySelectorAll('.regal .tkarte').length === 4, null, { timeout: 15000 });
+  await p.waitForTimeout(1000);
+  pruefe(await karten().count() === 4 && await p.locator('[data-act=holen-entfernte]').count() === 0, 'Entfernte wieder holen: falsche Zahl ' + await karten().count());
+
   // 7) Die Seneca-Web-App sieht nur ihre eigene Seite, nichts von den Lektionen
   await p.goto(wurzelUrl); await p.waitForSelector('#latein .wort');
   await p.click('[data-tab=bibliothek]');

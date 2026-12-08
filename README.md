@@ -17,6 +17,16 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **3.15 – Dieselbe Seite nur einmal, Entferntes bleibt weg (Bild des Nutzers 08.12.2026: Lektion 18 stand doppelt
+  in der Web App).** Ursache: dieselbe Seite zweimal abgeschickt (zwei Aufträge, zwei Kennungen); die Web App
+  erkannte Gleiches nur an der Kennung. Jetzt gilt beim Holen: gleicher Titel und gleicher lateinischer Wortlaut =
+  dieselbe Lektion, sie wird nicht noch einmal aufgenommen. Liegt das Doppel schon auf dem Gerät, geht beim nächsten
+  Holen die Fassung ohne echte Arbeit (bloßes Ansehen zählt nicht), sind beide angefangen, bleiben beide. Zweites
+  Loch dabei gefunden: Eine in der Web App entfernte Lektion kam bis 3.14 bei jedem Öffnen zurück, solange sie in
+  `lektionen.enc.json` stand. Die Web App merkt sich entfernte Kennungen auf dem Gerät (`latein.entfernt`) und lässt
+  sie aus; „Entfernte wieder holen“ erscheint nach einem Holen, das etwas ausgelassen hat. Eine neu abgeschickte
+  Seite hat eine neue Kennung und kommt deshalb wieder. Nicht geändert: Die Datei behält doppelte Einträge (je rund
+  83 KB), und in claude.ai warnt nichts vor dem zweiten Abschicken. Test: `tests/webapp_rundgang.mjs` Abschnitt 6c.
 - **3.14 – Fortschritt im Hintergrund, deutlicher Lösch-Knopf (Rückmeldung des Nutzers 08.12.2026 nach dem ersten
   echten Auftrag):** Die Arbeitssitzung trägt nach jedem geprüften Satz `geschafft` und `puls` (Zeitpunkt) ins
   Auftragsdokument ein – `tools/auftrag.mjs pruefe` nennt die Zahlen. Die Karte zeigt „5 von 14 Sätzen fertig · seit

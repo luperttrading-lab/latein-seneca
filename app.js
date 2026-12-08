@@ -846,6 +846,7 @@ function renderOffline() {
       <ul class="regal" id="regal">${regalHtml()}</ul>
       <p class="leise fklein">Antippen, um zu übersetzen. Neue Lektionen entstehen in <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> und kommen beim Öffnen von selbst.</p>
       <div class="holen"><button class="btn2 klein" data-act="holen">Lektionen holen</button>${holStatus ? `<span class="leise fklein" id="hol-status">${esc(holStatus)}</span>` : ''}</div>
+      ${holAus ? '<button class="btn2 klein bearb" data-act="holen-entfernte">Entfernte wieder holen</button>' : ''}
       <button class="btn2 klein bearb" data-act="bearbeiten">${bearbeiten ? 'Fertig' : 'Lektionen entfernen …'}</button>`
     : `<div class="karte willkommen"><h2>Noch keine Lektion</h2>
         <ol class="wege"><li>In <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> einmal in der Bibliothek unter „Offline-App“ ein <b>Passwort festlegen</b>.</li>
@@ -853,6 +854,7 @@ function renderOffline() {
           <li>Hier einmal dasselbe Passwort eingeben. Die fertige Lektion kommt nach der Nachricht aufs Handy von selbst – auch jede weitere.</li></ol>
         <button class="btn voll" data-act="passwort">Passwort eingeben und Lektionen holen</button>
         ${holStatus ? `<p class="rueck" id="hol-status" style="margin-top:10px">${esc(holStatus)}</p>` : ''}
+        ${holAus ? '<button class="btn2 voll" data-act="holen-entfernte" style="margin-top:8px">Entfernte wieder holen</button>' : ''}
         <button class="btn2 voll" data-act="lektion-einfuegen" style="margin-top:8px">Lektion aus der Zwischenablage einfügen</button>
         <p class="leise fklein" style="margin-top:12px">Danach läuft alles ohne Netz: übersetzen, nachschlagen, Vokabeln.</p></div>`}
   </div>`;
@@ -1147,7 +1149,8 @@ function entferneText(id) {
   if (kannPakete()) { pakete().doc(id).delete().catch(() => {}); if (zugang) paketZahl = Math.max(0, paketZahl - 1); }
   loescheFotos(t.fotos);
   delete stand.zuletzt[id];
-  holStatus = '';   // sonst steht „Alle Lektionen sind schon da.“ noch unter der leeren Bibliothek
+  if (KONFIG.webapp) merkeEntfernt([...entfernte(), id]);
+  holStatus = ''; holAus = 0;   // sonst steht „Alle Lektionen sind schon da.“ noch unter der leeren Bibliothek
   ALLE.splice(ALLE.indexOf(t), 1);
   for (const s of t.saetze) for (const feld of ['fort', 'ueb', 'haken', 'alle', 'modus', 'dialog']) delete stand[feld][s.id];
   delete stand.pos[id];
@@ -1344,6 +1347,29 @@ async function speichereZugang() {
 // Offline-App: Passwort auf dem Gerät, Lektionen aus lektionen.enc.json holen
 const PASSWORT = VORSATZ + 'passwort';
 let holStatus = '';   // letzte Meldung unter „Lektionen holen“
+let holAus = 0;       // beim letzten Holen ausgelassen, weil auf diesem Gerät entfernt
+// Auf diesem Gerät entfernte Lektionen (Kennungen): das Holen beim Öffnen bringt sie nicht zurück
+const ENTFERNT = VORSATZ + 'entfernt';
+const entfernte = () => { try { return JSON.parse(localStorage.getItem(ENTFERNT) || '[]'); } catch (_) { return []; } };
+const merkeEntfernt = ids => { try { localStorage.setItem(ENTFERNT, JSON.stringify([...new Set(ids)].slice(-300))); } catch (_) {} };
+// Gleiche Lektion = gleicher Titel und gleicher lateinischer Wortlaut, egal aus welchem Auftrag sie stammt
+const abdruck = t => [t.titel, ...t.saetze.map(s => s.w.map(x => x.t).join(' '))].join('|').toLowerCase().replace(/\s+/g, ' ');
+// Dieselbe Seite zweimal abgeschickt: die unberührte Fassung geht, angefangene bleiben beide
+function raeumeDoppelte() {
+  const erst = new Map(); let weg = 0;
+  // bloßes Ansehen legt schon einen leeren Fortschritt an – zählen soll nur echte Arbeit
+  const beruehrt = t => t.saetze.some(s => { const f = stand.fort[s.id]; return (f && (f.fertig || f.akt > 0 || Object.keys(f.g || {}).length)) || (stand.ueb[s.id] || '').trim(); });
+  for (const t of [...ALLE]) {
+    if (EINGEBAUT.includes(t)) continue;
+    const a = abdruck(t), alt = erst.get(a);
+    if (!alt) { erst.set(a, t); continue; }
+    const geht = !beruehrt(t) ? t : !beruehrt(alt) ? alt : null;
+    if (!geht) continue;
+    if (geht === alt) erst.set(a, t);
+    entferneText(geht.id); weg++;
+  }
+  return weg;
+}
 async function holeLektionen(vonHand) {
   let pw = '';
   try { pw = localStorage.getItem(PASSWORT) || ''; } catch (_) {}
@@ -1356,18 +1382,26 @@ async function holeLektionen(vonHand) {
     paket = await res.json();
   } catch (_) { holStatus = 'Ohne Netz – es gelten die Lektionen auf dem Gerät.'; return vonHand && render(); }
   let neu = 0, falsch = 0;
+  const doppelt = raeumeDoppelte(), weg = entfernte();
+  holAus = 0;
   for (const e of paket.eintraege || []) {
     let t;
     try { t = JSON.parse(await entschluessle(e, pw)); } catch (_) { falsch++; continue; }
+    if (weg.includes(t?.id)) { holAus++; continue; }
+    let gleich = false;
+    try { const a = abdruck(t); gleich = ALLE.some(x => x.id !== t.id && abdruck(x) === a); } catch (_) {}
+    if (gleich) continue;   // dieselbe Seite aus einem zweiten Auftrag
     const erg = nimmAuf(t);
     if (erg.text) neu++;
   }
   const alle = (paket.eintraege || []).length;
   if (neu) navigator.storage?.persist?.().catch(() => {});
   holStatus = alle && falsch === alle ? 'Das Passwort passt nicht zu den Lektionen.'
-    : neu ? `${neu} ${neu === 1 ? 'Lektion' : 'Lektionen'} neu geholt.` : 'Alle Lektionen sind schon da.';
+    : (neu ? `${neu} ${neu === 1 ? 'Lektion' : 'Lektionen'} neu geholt.` : 'Alle Lektionen sind schon da.')
+      + (doppelt ? ` ${doppelt === 1 ? 'Eine doppelte' : doppelt + ' doppelte'} entfernt.` : '')
+      + (holAus ? ` ${holAus === 1 ? 'Eine entfernte bleibt' : holAus + ' entfernte bleiben'} weg.` : '');
   if (alle && falsch === alle) { try { localStorage.removeItem(PASSWORT); } catch (_) {} }
-  if (neu || vonHand || falsch) { render(); if (neu) showInfo(holStatus, 4); }
+  if (neu || vonHand || falsch || doppelt) { render(); if (neu) showInfo(holStatus, 4); }
 }
 function zeigePasswortFeld(meldung) {
   oeffneBlatt(`<h2>Lektionen holen</h2>
@@ -1500,6 +1534,7 @@ document.addEventListener('click', e => {
       return verwirfAuftrag(el.dataset.id);
     case 'zugang-speichern': return speichereZugang();
     case 'holen': holStatus = 'Hole Lektionen …'; render(); return holeLektionen(true);
+    case 'holen-entfernte': merkeEntfernt([]); holStatus = 'Hole Lektionen …'; render(); return holeLektionen(true);
     case 'passwort': return zeigePasswortFeld();
     case 'passwort-speichern': return speicherePasswort();
     case 'bearbeiten': bearbeiten = !bearbeiten; return render();
