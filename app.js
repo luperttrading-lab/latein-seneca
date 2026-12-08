@@ -815,14 +815,16 @@ function renderBibliothek() {
       <span class="tinfo"><span class="tmarke">In Arbeit</span><span class="ttitel">${esc(arbeit.werk || 'Neue Seite')}</span>
         <span class="tunter">${esc(arbeit.stelle || '')}</span>
         <span class="tstand">${esc(Werkstatt.standText(arbeit))}</span></span></button>` : ''}
+    ${auftraege.map(auftragsKarte).join('')}
     ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel, Lektion oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
     ${ALLE.length ? `<ul class="regal" id="regal">${regalHtml()}</ul>` : ''}
     ${kannPakete() ? `<div class="karte offlinekarte"><div class="wlabel">Offline-App</div>
-      ${zugang ? `<p>${paketZahl} ${paketZahl === 1 ? 'Lektion' : 'Lektionen'} verschlüsselt bereit. Zum Übertragen in einer Claude-Code-Sitzung schreiben: <b>„Lektionen rüber“</b>. Die <a href="${WEBAPP}" target="_blank" rel="noopener">Offline-App</a> holt sie dann beim Öffnen.</p>
+      ${zugang ? `<p>Seiten, die du <b>im Hintergrund</b> fertig machen lässt, kommen von selbst in die <a href="${WEBAPP}" target="_blank" rel="noopener">Web App</a> – du musst nichts tun.</p>
+        <p class="leise">Für Seiten, die du hier in der App analysiert hast (${paketZahl} verschlüsselt bereit): in Claude Code „Lektionen rüber“ schreiben.</p>
         <button class="btn2" data-act="zugang">Passwort zeigen oder ändern</button>`
       : `<p>Damit deine Lektionen von selbst in die <a href="${WEBAPP}" target="_blank" rel="noopener">Offline-App</a> kommen, einmal ein Passwort festlegen. Damit werden sie verschlüsselt.</p>
         <button class="btn" data-act="zugang">Passwort festlegen</button>`}</div>` : ''}
-    ${!ALLE.length && !arbeit ? `<p class="leise bibleer">${sample
+    ${!ALLE.length && !arbeit && !auftraege.length ? `<p class="leise bibleer">${sample
       ? 'Fotografiere eine Seite aus deinem Lehrbuch oder einer Lektüre: Claude liest den lateinischen Text, du prüfst ihn, dann übersetzt du Satz für Satz.'
       : 'Neue Seiten per Foto gibt es in der Fassung in claude.ai.'}</p>` : ''}
   </div>`;
@@ -1174,9 +1176,99 @@ async function verschluessle(text, passwort, salz) {
   const daten = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await schluessel(passwort, salz), new TextEncoder().encode(text));
   return { salz, iv: nachB64(iv), daten: nachB64(daten) };
 }
+// Zwei Formen: direkt mit dem Passwortschlüssel (Pakete aus der App) oder mit Umschlag (Hintergrund-Aufträge):
+// dann steckt in k/kiv ein Zufallsschlüssel, der seinerseits mit dem Passwortschlüssel verschlüsselt ist.
 async function entschluessle(e, passwort) {
-  const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ausB64(e.iv) }, await schluessel(passwort, e.salz), ausB64(e.daten));
+  let key = await schluessel(passwort, e.salz);
+  if (e.k) {
+    const ck = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ausB64(e.kiv) }, key, ausB64(e.k));
+    key = await crypto.subtle.importKey('raw', ck, 'AES-GCM', false, ['decrypt']);
+  }
+  const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ausB64(e.iv) }, key, ausB64(e.daten));
   return new TextDecoder().decode(klar);
+}
+
+// ───────────────────────────── Hintergrund-Aufträge (claude.ai): Seite als Auftrag ins Konto, Claude Code analysiert
+// Dokumente: bibliothek/auftraege/<id> (Seite, Status, Zufallsschlüssel ck, Umschlag huelle) und hintergrund
+// ({ trigger }: die geplante Aufgabe, die die Sitzung startet). Ablauf: CLAUDE.md, „Hintergrund-Aufträge“.
+// Die fertige Lektion geht verschlüsselt direkt an die Web App; hier bleibt nur die Karte mit dem Stand.
+const HG = { server: 'Claude Code Remote', werkzeug: 'fire_trigger', takt: 45000 };
+let mcp = null, auftraege = [], hgTimer = null, hgLaedt = false;
+const auftragsSammlung = () => db.collection(`data/users/${uid}/bibliothek/auftraege`);
+
+async function sendeAuftrag(auftrag) {
+  const ck = crypto.getRandomValues(new Uint8Array(32)), kiv = crypto.getRandomValues(new Uint8Array(12));
+  const k = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: kiv }, await schluessel(zugang.passwort, zugang.salz), ck);
+  const dok = { ...auftrag, status: 'wartet', erstellt: Date.now(), ck: nachB64(ck), huelle: { salz: zugang.salz, kiv: nachB64(kiv), k: nachB64(k) } };
+  await auftragsSammlung().doc(auftrag.id).set(dok);
+  auftraege.push({ ...dok, id: auftrag.id });
+  const panne = await stosseAn(auftrag.id);
+  planeAuftragsblick();
+  return panne ? 'Auftrag gespeichert. ' + panne
+    : `„${auftrag.werk || 'Neue Seite'}“ wird im Hintergrund analysiert. Du kannst die App schließen – die Lektion kommt von selbst in die Web App.`;
+}
+// Startet die Claude-Code-Sitzung über die geplante Aufgabe. Liefert '' oder einen Satz, was nicht ging.
+async function stosseAn(id) {
+  const rest = ' Tippe in der Bibliothek auf „Nochmal anstoßen“ oder schreib in Claude Code „Aufträge abarbeiten“.';
+  let trigger = null;
+  try { const s = await db.doc(`data/users/${uid}/hintergrund`).get(); trigger = s.exists ? s.data().trigger : null; } catch (_) {}
+  if (!trigger) return 'Die geplante Aufgabe ist noch nicht eingerichtet.' + rest;
+  if (!mcp) mcp = await use('mcp');
+  if (!mcp) return 'Diese Ansicht darf Claude Code nicht anstoßen.' + rest;
+  try { await mcp.callTool(HG.server, HG.werkzeug, { trigger_id: trigger, text: 'Auftrag ' + id }); return ''; }
+  catch (e) {
+    const c = e?.code || '';
+    if (c === 'approval_required' || c === 'not_in_manifest' || c === 'consent_required' || c === 'not_granted') return 'Die Erlaubnis für Claude Code fehlt noch.' + rest;
+    if (c === 'server_not_connected' || c === 'needs_reauth') return 'Claude Code ist in deinem Konto gerade nicht verbunden.' + rest;
+    return `Der Start hat nicht geklappt (${c || 'unbekannt'}).` + rest;
+  }
+}
+// Stand der Aufträge holen
+async function ladeAuftraege() {
+  if (!kannPakete() || hgLaedt) return;
+  hgLaedt = true;
+  try {
+    const q = await auftragsSammlung().get();
+    const bild = l => JSON.stringify(l.map(a => [a.id, a.status, a.fehler]));
+    const vorher = bild(auftraege);
+    auftraege = q.docs.map(d => ({ ...klon(d.data()), id: d.id })).filter(a => !a.probe).sort((a, b) => (a.erstellt || 0) - (b.erstellt || 0));
+    if (vorher !== bild(auftraege)) {
+      const neuFertig = auftraege.filter(a => a.status === 'fertig' && !JSON.parse(vorher).some(v => v[0] === a.id && v[1] === 'fertig'));
+      if (stand.tab === 'bibliothek') render();
+      if (neuFertig.length && JSON.parse(vorher).length) showInfo(`„${neuFertig[0].werk || 'Neue Seite'}“ ist fertig und liegt in der Web App.`, 6);
+    }
+  } catch (_) { /* nächster Blick */ }
+  hgLaedt = false;
+  planeAuftragsblick();
+}
+function planeAuftragsblick() {
+  clearTimeout(hgTimer);
+  if (auftraege.some(a => a.status !== 'fertig' && a.status !== 'fehler')) hgTimer = setTimeout(() => { if (document.visibilityState === 'visible') ladeAuftraege(); else planeAuftragsblick(); }, HG.takt);
+}
+// Karte wegnehmen: bei fertigen nur aufräumen (die Lektion liegt in der Web App), sonst den Auftrag verwerfen
+async function verwirfAuftrag(id) {
+  const a = auftraege.find(x => x.id === id);
+  if (!a) return;
+  await auftragsSammlung().doc(id).delete().catch(() => {});
+  loescheFotos(a.fotos);
+  auftraege = auftraege.filter(x => x.id !== id);
+  render();
+}
+function auftragsKarte(a) {
+  const alt = Date.now() - (a.seit || a.erstellt || 0) > 180000, fertig = a.status === 'fertig';
+  const lage = fertig ? 'fertig ✓ – liegt in der Web App'
+    : a.status === 'fehler' ? 'nicht fertig geworden' + (a.fehler ? ': ' + a.fehler : '')
+    : a.status === 'laeuft' ? 'wird gerade analysiert – du kannst die App schließen'
+    : alt ? 'wartet noch auf den Start' : 'abgeschickt – startet gleich';
+  const anstossen = a.status === 'fehler' || (a.status === 'wartet' && alt);
+  return `<div class="tkarte arbeit hgkarte${fertig ? ' fertig' : ''}" data-auftrag="${esc(a.id)}">
+      <span class="tbild">${bildHtml(a.fotos, (a.einheiten?.[0]?.text || '').split(' ')[0])}</span>
+      <span class="tinfo"><span class="tmarke">Im Hintergrund</span><span class="ttitel">${esc(a.werk || 'Neue Seite')}</span>
+        <span class="tunter">${esc(a.stelle || '')}</span>
+        <span class="tstand">${a.einheiten?.length || 0} Sätze · ${esc(lage)}</span>
+        <span class="knoepfe">${fertig ? `<a class="btn2 klein" href="${WEBAPP}" target="_blank" rel="noopener">Web App öffnen</a>` : ''}
+          ${anstossen ? `<button class="btn2 klein" data-act="auftrag-anstossen" data-id="${esc(a.id)}" type="button">Nochmal anstoßen</button>` : ''}
+          <button class="btn2 klein" data-act="auftrag-weg" data-id="${esc(a.id)}"${fertig ? ' data-sicher="1"' : ''} type="button">${fertig ? 'Ausblenden' : 'Verwerfen'}</button></span></span></div>`;
 }
 
 // claude.ai: Zugang (Passwort, Salz) im Konto, je eigene Seite ein verschlüsseltes Paket
@@ -1364,6 +1456,13 @@ document.addEventListener('click', e => {
     case 'import-ablage': return uebernimmAusAblage();
     case 'lektion-einfuegen': return lektionEinfuegen();
     case 'zugang': return zeigeZugang();
+    case 'auftrag-anstossen': {
+      const id = el.dataset.id; el.disabled = true;
+      return stosseAn(id).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet gleich.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
+    }
+    case 'auftrag-weg':
+      if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Wirklich verwerfen?'; return; }
+      return verwirfAuftrag(el.dataset.id);
     case 'zugang-speichern': return speichereZugang();
     case 'holen': holStatus = 'Hole Lektionen …'; render(); return holeLektionen(true);
     case 'passwort': return zeigePasswortFeld();
@@ -1504,7 +1603,10 @@ async function starte() {
   if (sample) {
     grenzen = await sample.limits().catch(() => null);
     Werkstatt.init({ sample, grenzen, esc, $, melde, laden: () => werkstattStand ?? werkstattRoh, speichern: speichereWerkstatt, uebernehmen: uebernimm,
-      speichereFotos, loescheFotos, zeigeFotos });
+      speichereFotos, loescheFotos, zeigeFotos,
+      // Hintergrund-Analyse nur in „Latein Satz für Satz“ (dort gibt es die Weitergabe an die Web App)
+      hintergrund: kannPakete() ? { grund: () => (zugang ? '' : 'Lege zuerst in der Bibliothek unter „Offline-App“ ein Passwort fest – damit wird die Lektion für die Web App verschlüsselt.'), sende: sendeAuftrag } : null,
+      zurBibliothek: text => { stand.tab = 'bibliothek'; speichereAlles(); render(); window.scrollTo(0, 0); if (text) showInfo(text, 8); } });
   }
   if (kannPakete()) {
     // Pakete für die Offline-App: fehlende nachholen (Seiten von vor 3.6, abgebrochenes Verschlüsseln)
@@ -1514,6 +1616,9 @@ async function starte() {
     paketZahl = da.length;
     const ids = importRoh.map(j => { try { return JSON.parse(j).id; } catch (_) { return null; } }).filter(Boolean);
     if (zugang && (ids.length !== da.length || ids.some(id => !da.includes(id)))) verpackeAlle().then(render).catch(() => {});
+    use('mcp').then(m => { mcp = m; });
+    ladeAuftraege();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ladeAuftraege(); });
   }
   render();
   if (KONFIG.webapp) holeLektionen(false);

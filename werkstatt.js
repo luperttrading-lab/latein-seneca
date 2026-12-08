@@ -10,6 +10,7 @@ window.Werkstatt = (() => {
   let st = leer(), fotos = [], vorschau = [], analyseLaeuft = false;
   // Begradigen (scan.js): originale = die gewählten Fotos, gerade = dieselben begradigt (leer, wenn es nicht ging)
   let originale = [], gerade = [], geradeOk = [], begradigeLauf = 0, begradigeLaeuft = false;
+  let autoStart = false;     // „Ohne Kontrolle“: nach dem Erkennen gleich als Hintergrund-Auftrag abschicken
   let wach = null;           // Wake Lock: Bildschirm bleibt an, solange die Analyse läuft
   const laufend = new Set();  // AbortController der laufenden Aufrufe
 
@@ -145,10 +146,38 @@ Antworte nur mit JSON in dieser Form:
       }
       sichere(); zeige();
       status('ws-s1-status', `${st.einheiten.length} Einheiten erkannt.`);
+      if (autoStart) { autoStart = false; laufend.delete(ctl); return await starteHintergrund('ws-s1-status'); }
       api.$('ws-s2')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
       status('ws-s1-status', meldung(e));
-    } finally { laufend.delete(ctl); zeige(); }
+    } finally { autoStart = false; laufend.delete(ctl); zeige(); }
+  }
+
+  // ───────── Hintergrund: Die Seite geht als Auftrag ins Konto, eine Claude-Code-Sitzung analysiert sie und schickt
+  // die Lektion verschlüsselt an die Web-App (app.js: sendeAuftrag; Ablauf in CLAUDE.md, „Hintergrund-Aufträge“).
+  // Die App muss dafür nicht offen bleiben.
+  let sendet = false;
+  async function starteHintergrund(statusId) {
+    const h = api.hintergrund;
+    if (!h || sendet || analyseLaeuft || !st.einheiten.length) return;
+    const grund = h.grund();
+    if (grund) return status(statusId, grund);
+    const auftrag = { id: neueId(), autor: st.autor, werk: st.werk, stelle: st.stelle,
+      einheiten: st.einheiten.map(e => ({ ref: str(e.ref), text: e.text.trim() })).filter(e => e.text),
+      fotos: st.fotos || [], begradigt: st.begradigt || [] };
+    if (!auftrag.einheiten.length) return status(statusId, 'Es gibt keinen Text zum Analysieren.');
+    sendet = true; zeige();
+    status(statusId, 'Auftrag wird abgeschickt …');
+    let hinweis;
+    try { hinweis = await h.sende(auftrag); }
+    catch (e) { sendet = false; zeige(); return status(statusId, 'Abschicken ging nicht' + (e?.message ? ': ' + e.message : '.') + ' Die Seite bleibt hier.'); }
+    sendet = false;
+    st = leer(); vergissFotos(); sichere();     // die Seite gehört jetzt dem Auftrag; Platz für die nächste
+    api.zurBibliothek(hinweis);
+  }
+  function neueId() {
+    const slug = (st.werk || 'Neuer Text').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'text';
+    return `${slug}-${Date.now().toString(36)}`;
   }
 
   // Fortschritt aus dem Datenstrom – nur wo Claude gerade ist, nie der Inhalt (der nähme die Lösung vorweg).
@@ -300,9 +329,8 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
   // ───────── Ergebnis
   function textObjekt() {
     const titel = st.werk || 'Neuer Text';
-    const slug = titel.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'text';
     return {
-      id: `${slug}-${Date.now().toString(36)}`, autor: st.autor, titel, untertitel: st.stelle,
+      id: neueId(), autor: st.autor, titel, untertitel: st.stelle,
       auto: true, erstellt: new Date().toISOString().slice(0, 10),
       fotos: st.fotos || [],
       saetze: st.einheiten.map(e => e.satz),
@@ -315,7 +343,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
   function hoehe(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; }
 
   function html() {
-    const esc = api.esc, foto = !!api.grenzen?.images;
+    const esc = api.esc, foto = !!api.grenzen?.images, hg = !!api.hintergrund;
     return `<div class="ws">
     <button class="btn2 klein" data-tab="bibliothek" type="button">‹ Zur Bibliothek</button>
     <h2>Neue Seite</h2>
@@ -334,7 +362,9 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       <div class="knoepfe"><button class="btn2 klein" data-w="foto-original" id="ws-original" type="button" hidden>Original verwenden</button></div>` : ''}
       <details ${foto ? '' : 'open'}><summary class="leise">${foto ? 'Ohne Foto: lateinischen Text einfügen' : 'Lateinischen Text einfügen'}</summary>
         <textarea id="ws-rohtext" class="latein" rows="5" placeholder="Vivere, Gallio frater, omnes beate volunt …"></textarea></details>
+      ${hg ? `<p class="leise hgwahl"><b>Mit Kontrolle:</b> „Text erkennen“, Text prüfen, dann starten. <b>Ohne Kontrolle:</b> Claude liest den Text und analysiert alles im Hintergrund; die fertige Lektion kommt von selbst in die Web App. Du kannst die App danach schließen.</p>` : ''}
       <div class="knoepfe"><button class="btn" data-w="erkennen" id="ws-erkennen" disabled>Text erkennen</button>
+        ${hg ? '<button class="btn" data-w="auto" id="ws-auto" type="button" disabled>Ohne Kontrolle starten</button>' : ''}
         <button class="btn2" data-w="neu" data-s="ws-s1-status" id="ws-neu1" type="button" hidden>Seite verwerfen</button><span class="leise" id="ws-s1-status"></span></div>
     </section>
 
@@ -349,7 +379,9 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       </div>
       <p class="unsicher nur-offen" id="ws-unsicher" hidden></p>
       <ol class="einheiten nur-offen" id="ws-einheiten"></ol>
-      <div class="knoepfe nur-offen"><button class="btn" data-w="analysieren" id="ws-analysieren">Analysieren</button></div>
+      ${hg ? `<p class="leise nur-offen">Im Hintergrund: Eine Claude-Code-Sitzung analysiert alle Sätze und schickt die Lektion an die Web App – du kannst die App schließen und bekommst eine Nachricht. Hier analysieren: wie bisher, die App muss offen bleiben.</p>` : ''}
+      <div class="knoepfe nur-offen">${hg ? '<button class="btn" data-w="hintergrund" id="ws-hintergrund" type="button">Im Hintergrund fertig machen</button>' : ''}
+        <button class="${hg ? 'btn2' : 'btn'}" data-w="analysieren" id="ws-analysieren">Analysieren</button><span class="leise" id="ws-s2-status"></span></div>
     </section>
 
     <section class="schritt zu" id="ws-s3">
@@ -385,7 +417,8 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
         <textarea class="latein" rows="3" data-feld="text" data-i="${i}" aria-label="Text Einheit ${i + 1}">${esc(e.text)}</textarea></li>`).join('');
     $('ws-einheiten').querySelectorAll('textarea').forEach(hoehe);
     const fertig = st.einheiten.filter(e => e.status === 'fertig').length;
-    $('ws-analysieren').textContent = fertig ? `Weiter analysieren (${st.einheiten.length - fertig} offen)` : `Analysieren (${st.einheiten.length} Sätze)`;
+    const hier = api.hintergrund ? 'Hier analysieren' : 'Analysieren';
+    $('ws-analysieren').textContent = fertig ? `${api.hintergrund ? 'Hier weiter' : 'Weiter'} analysieren (${st.einheiten.length - fertig} offen)` : `${hier} (${st.einheiten.length} Sätze)`;
   }
 
   function zeigeListe() {
@@ -421,7 +454,9 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     if (st.phase >= 3) zeigeListe();
     zeigeErgebnis();
     const roh = ($('ws-rohtext')?.value || '').trim(), gespeichert = !!st.fotos?.length;
-    $('ws-erkennen').disabled = begradigeLaeuft || laufend.size > 0 || (!fotos.length && !roh && !gespeichert);
+    $('ws-erkennen').disabled = begradigeLaeuft || sendet || laufend.size > 0 || (!fotos.length && !roh && !gespeichert);
+    if ($('ws-auto')) $('ws-auto').disabled = $('ws-erkennen').disabled || analyseLaeuft;
+    if ($('ws-hintergrund')) $('ws-hintergrund').disabled = sendet || analyseLaeuft || !st.einheiten.length;
     const ersk = $('ws-erkennen');
     if (ersk.dataset.sicher !== '1') ersk.textContent = st.einheiten.length && (fotos.length || roh || gespeichert) ? 'Text neu erkennen' : 'Text erkennen';
     const etwas = st.einheiten.length || gespeichert || fotos.length;
@@ -497,6 +532,12 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     const i = Number(el.dataset.i);
     switch (el.dataset.w) {
       case 'erkennen': return erkennen();
+      case 'auto': {                             // ohne Kontrolle: erkennen, dann gleich als Auftrag abschicken
+        const grund = api.hintergrund?.grund();
+        if (grund) return status('ws-s1-status', grund);
+        autoStart = true; return erkennen().finally(() => { autoStart = false; });
+      }
+      case 'hintergrund': return starteHintergrund('ws-s2-status');
       case 'analysieren': return analysiereAlle();
       case 'nochmal': return analysiereAlle({ i });
       case 'stopp': for (const c of laufend) c.abort(); return;

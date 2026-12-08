@@ -461,3 +461,8 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .formtab td.gleich, .fmuster.gleich { background: color-mix(in srgb, var(--akzent) 9%, transparent); border-radius: 6px; }
 .fmuster { padding: 1px 5px; font-family: var(--serif); }
 .fklein { font-size: 14px; margin: 6px 0; }
+
+/* Hintergrund-Aufträge */
+.tkarte.hgkarte { cursor: default; }
+.hgkarte .knoepfe { margin-top: 6px; gap: 6px; }
+.hgwahl { margin: 4px 0 10px; }
