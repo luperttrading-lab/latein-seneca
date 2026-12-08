@@ -1437,10 +1437,10 @@ async function holeLektionen(vonHand) {
   for (const e of paket.eintraege || []) {
     let t;
     try { t = JSON.parse(await entschluessle(e, pw)); } catch (_) { falsch++; continue; }
-    if (weg.includes(t?.id)) { holAus++; continue; }
     let gleich = false;
     try { const a = abdruck(t); gleich = ALLE.some(x => x.id !== t.id && abdruck(x) === a); } catch (_) {}
-    if (gleich) continue;   // dieselbe Seite aus einem zweiten Auftrag
+    if (gleich) continue;   // dieselbe Seite aus einem zweiten Auftrag (auch wenn ihr Doppel hier aufgeräumt wurde)
+    if (weg.includes(t?.id)) { holAus++; continue; }
     const erg = nimmAuf(t);
     if (erg.text) neu++;
   }
