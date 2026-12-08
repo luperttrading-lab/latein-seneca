@@ -410,9 +410,12 @@ pruefe(doks.length === 1 && doks[0][1].status === 'wartet' && doks[0][1].einheit
 const [auftragPfad, auftrag] = doks[0], auftragId = auftragPfad.split('/').pop();
 pruefe(auftragPfad.split('/').length === 6, 'Hintergrund: Pfad des Auftrags hat keine gerade Segmentzahl');
 const ruf = await seite.evaluate(() => window.__mcp[0]);
-pruefe(ruf && ruf.server === 'Claude Code Remote' && ruf.tool === 'fire_trigger' && ruf.input.trigger_id === 'trig_test' && ruf.input.text.includes(auftragId), 'Hintergrund: Claude Code nicht (richtig) angestoßen');
+// Anstoß = Einmal-Start der gebundenen Aufgabe auf eine volle Minute, 70 bis 130 Sekunden voraus
+const voraus = ruf ? Date.parse(ruf.input.run_once_at) - Date.now() : 0;
+pruefe(ruf && ruf.server === 'Claude Code Remote' && ruf.tool === 'update_trigger' && ruf.input.trigger_id === 'trig_test' && Object.keys(ruf.input).length === 2
+  && /^\d{4}-\d\d-\d\dT\d\d:\d\d:00Z$/.test(ruf.input.run_once_at) && voraus > 50000 && voraus < 135000, 'Hintergrund: Claude Code nicht (richtig) angestoßen');
 pruefe(await seite.locator('.tkarte.arbeit:not(.hgkarte)').count() === 0, 'Hintergrund: Werkstatt nicht geleert');
-pruefe((await seite.locator('.hgkarte').innerText()).includes('startet gleich'), 'Hintergrund: Karte ohne Stand');
+pruefe((await seite.locator('.hgkarte').innerText()).includes('startet in ein bis zwei Minuten'), 'Hintergrund: Karte ohne Stand');
 // Der Zufallsschlüssel des Auftrags steckt, mit dem Passwort verschlüsselt, in der Hülle (unabhängig mit node:crypto geöffnet)
 pruefe(Buffer.from(auftrag.ck, 'base64').length === 32 && oeffneHuelleNode(auftrag.huelle, PW).equals(Buffer.from(auftrag.ck, 'base64')), 'Hintergrund: Hülle passt nicht zum Schlüssel');
 pruefe(!JSON.stringify(auftrag).includes(PW), 'Hintergrund: Passwort steht im Auftrag');

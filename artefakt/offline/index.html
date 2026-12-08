@@ -487,7 +487,7 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 </style>
 <title>Latein Satz für Satz</title>
 <script>
-const APP_VERSION = '3.12';          // bei JEDER Änderung hochzählen
+const APP_VERSION = '3.13';          // bei JEDER Änderung hochzählen
 window.APP_KONFIG = {"name":"Latein Satz für Satz","start":"bibliothek","beispiel":false,"eingebaut":false,"speicher":"latein","webapp":true,"artefakt":"https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz"};
 </script>
 </head>
@@ -3999,7 +3999,11 @@ async function entschluessle(e, passwort) {
 // Dokumente: bibliothek/auftraege/<id> (Seite, Status, Zufallsschlüssel ck, Umschlag huelle) und hintergrund
 // ({ trigger }: die geplante Aufgabe, die die Sitzung startet). Ablauf: CLAUDE.md, „Hintergrund-Aufträge“.
 // Die fertige Lektion geht verschlüsselt direkt an die Web App; hier bleibt nur die Karte mit dem Stand.
-const HG = { server: 'Claude Code Remote', werkzeug: 'fire_trigger', takt: 45000 };
+// Anstoß: Die geplante Aufgabe ist an die feste Arbeitssitzung gebunden (nur die darf nach Latein-satz pushen). Die
+// App stellt ihren Einmal-Start auf die übernächste volle Minute. Ein direktes Auslösen (fire_trigger) taugt nicht:
+// es erzeugt eine frische Sitzung ohne Schreibrecht (gemessen 08.12.2026).
+const HG = { server: 'Claude Code Remote', werkzeug: 'update_trigger', takt: 45000 };
+const hgStart = () => new Date(Math.ceil((Date.now() + 70000) / 60000) * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
 let mcp = null, auftraege = [], hgTimer = null, hgLaedt = false;
 const auftragsSammlung = () => db.collection(`data/users/${uid}/bibliothek/auftraege`);
 
@@ -4022,7 +4026,7 @@ async function stosseAn(id) {
   if (!trigger) return 'Die geplante Aufgabe ist noch nicht eingerichtet.' + rest;
   if (!mcp) mcp = await use('mcp');
   if (!mcp) return 'Diese Ansicht darf Claude Code nicht anstoßen.' + rest;
-  try { await mcp.callTool(HG.server, HG.werkzeug, { trigger_id: trigger, text: 'Auftrag ' + id }); return ''; }
+  try { await mcp.callTool(HG.server, HG.werkzeug, { trigger_id: trigger, run_once_at: hgStart() }); return ''; }
   catch (e) {
     const c = e?.code || '';
     if (c === 'approval_required' || c === 'not_in_manifest' || c === 'consent_required' || c === 'not_granted') return 'Die Erlaubnis für Claude Code fehlt noch.' + rest;
@@ -4062,13 +4066,13 @@ async function verwirfAuftrag(id) {
   render();
 }
 function auftragsKarte(a) {
-  const dauer = Date.now() - (a.seit || a.erstellt || 0), alt = dauer > 180000, fertig = a.status === 'fertig';
+  const dauer = Date.now() - (a.seit || a.erstellt || 0), alt = dauer > 360000, fertig = a.status === 'fertig';
   const haengt = a.status === 'laeuft' && dauer > 1500000;   // 25 Minuten ohne Ergebnis: die Sitzung ist wohl weg
   const lage = fertig ? 'fertig ✓ – liegt in der Web App'
     : a.status === 'fehler' ? 'nicht fertig geworden' + (a.fehler ? ': ' + a.fehler : '')
     : haengt ? 'seit über 25 Minuten ohne Ergebnis'
     : a.status === 'laeuft' ? 'wird gerade analysiert – du kannst die App schließen'
-    : alt ? 'wartet noch auf den Start' : 'abgeschickt – startet gleich';
+    : alt ? 'wartet noch auf den Start' : 'abgeschickt – startet in ein bis zwei Minuten';
   const anstossen = a.status === 'fehler' || haengt || (a.status === 'wartet' && alt);
   return `<div class="tkarte arbeit hgkarte${fertig ? ' fertig' : ''}" data-auftrag="${esc(a.id)}">
       <span class="tbild">${bildHtml(a.fotos, (a.einheiten?.[0]?.text || '').split(' ')[0])}</span>
@@ -4270,7 +4274,7 @@ document.addEventListener('click', e => {
       // zurück auf „wartet“, sonst überspringt die Sitzung einen gescheiterten oder hängenden Auftrag
       const a = auftraege.find(x => x.id === id), neu = a && a.status !== 'wartet' ? { ...a, status: 'wartet', seit: Date.now() } : null;
       if (neu) { delete neu.id; delete neu.fehler; Object.assign(a, { status: 'wartet', seit: neu.seit, fehler: undefined }); }
-      return (neu ? auftragsSammlung().doc(id).set(neu).catch(() => {}) : Promise.resolve()).then(() => stosseAn(id)).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet gleich.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
+      return (neu ? auftragsSammlung().doc(id).set(neu).catch(() => {}) : Promise.resolve()).then(() => stosseAn(id)).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet in ein bis zwei Minuten.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
     }
     case 'auftrag-weg':
       if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Wirklich verwerfen?'; return; }

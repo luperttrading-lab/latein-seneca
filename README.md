@@ -21,8 +21,9 @@ nur in der Fassung „Seneca übersetzen“.
   In „Latein Satz für Satz“ (claude.ai) gibt es zwei neue Knöpfe: „Ohne Kontrolle starten“ (Schritt 1: Text erkennen und
   sofort abschicken) und „Im Hintergrund fertig machen“ (Schritt 2: nach dem Prüfen abschicken). Die App legt die Seite
   als Auftrag im Konto ab (`data/users/<id>/bibliothek/auftraege/<auftrag>`) und stößt über die Seitenfähigkeit `mcp`
-  (Server „Claude Code Remote“, Werkzeug `fire_trigger`) die geplante Aufgabe „Latein: Hintergrund-Aufträge“ an; deren
-  Kennung steht im Kontodokument `data/users/<id>/hintergrund`. Eine frische Claude-Code-Sitzung analysiert die Sätze
+  (Server „Claude Code Remote“, Werkzeug `update_trigger`: Einmal-Start auf die übernächste Minute) die geplante
+  Aufgabe „Latein: Hintergrund-Aufträge (Arbeitssitzung)“ an; deren Kennung steht im Kontodokument
+  `data/users/<id>/hintergrund`. Die feste Arbeitssitzung (Quelle Latein-satz, darf dorthin pushen) analysiert die Sätze
   (Ablauf: CLAUDE.md „Hintergrund-Aufträge“, Werkzeug `tools/auftrag.mjs` mit denselben Anweisungen und derselben Prüfung
   wie die App), verschlüsselt die Lektion und pusht sie nach Latein-satz; die Web-App holt sie von selbst. In der
   Bibliothek von claude.ai erscheint nur eine Karte „Im Hintergrund“ (wartet / läuft / fertig / Fehler, „Nochmal
@@ -33,8 +34,11 @@ nur in der Fassung „Seneca übersetzen“.
   - Messung (Probe mit drei Seneca-Sätzen, frische Sitzung, 08.12.): alle drei Sätze bestehen die Prüfung im ersten
     Anlauf, etwa 2 Minuten, 3,36 $ API-Gegenwert (rund 1,5 $ Grundlast der Sitzung plus 0,6 $ je Satz; die Sätze laufen
     in Unteragenten nebeneinander).
+  - Sackgasse: frische Sitzung je Anstoß (`fire_trigger`, auch bei gebundener Aufgabe). Sie analysiert und schreibt
+    ins Konto, darf aber nicht pushen (Git-Proxy 403, „not in this session's authorized repository set“). Nur der
+    zeitgesteuerte Einmal-Start landet in der gebundenen Arbeitssitzung.
   - Grenzen: Das Erkennen des Textes läuft weiter in der App (rund eine Minute offen lassen), erst die Analyse im
-    Hintergrund. Die frische Sitzung hat die Werkzeuge `mcp__claude-artifacts__*` nicht und nimmt das eingebaute
+    Hintergrund; der Start dauert ein bis zwei Minuten. Die Arbeitssitzung hat die Werkzeuge `mcp__claude-artifacts__*` nicht und nimmt das eingebaute
     Werkzeug für Artefakt-Daten. Sammlungspfade brauchen dort eine ungerade Zahl von Abschnitten, Dokumente eine gerade
     (deshalb `bibliothek/auftraege`). Zwei Sitzungen gleichzeitig: `plan` lässt laufende Aufträge liegen (erst nach
     25 Minuten gelten sie als hängend), der Statuswechsel prüft die Version.

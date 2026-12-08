@@ -39,8 +39,10 @@ keine Rückfragen, nichts bestätigen lassen, am Ende eine Push-Nachricht.
 
 Wo das läuft: in der festen Arbeitssitzung „Latein: Hintergrund-Aufträge“, die Latein-satz als Quelle hat (nur so
 darf sie dorthin pushen); latein-seneca klont sie öffentlich daneben. Die geplante Aufgabe ist an diese Sitzung
-gebunden; ihre Kennung steht im Kontodokument `data/users/<id>/hintergrund` (Feld `trigger`). Frische Sitzungen einer
-geplanten Aufgabe taugen nicht: Der Git-Proxy lehnt ihren Push mit 403 ab (gemessen 08.12.2026).
+gebunden; ihre Kennung steht im Kontodokument `data/users/<id>/hintergrund` (Feld `trigger`). Die App stößt an, indem
+sie den Einmal-Start der Aufgabe auf die übernächste Minute stellt (`update_trigger` mit `run_once_at`); von Hand geht
+dasselbe. Nicht `fire_trigger` nehmen: Das erzeugt trotz Bindung eine frische Sitzung, und deren Push lehnt der
+Git-Proxy mit 403 ab (gemessen 08.12.2026).
 
 Datenbank der App: Artefakt-Slug `65f6ef47-a6ef-4ae4-b461-88070fec3487`. Werkzeuge `mcp__claude-artifacts__db_whoami`,
 `db_list`, `db_get`, `db_write` (bei Bedarf über ToolSearch laden); fehlen sie in der Sitzung, das eingebaute
