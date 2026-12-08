@@ -4059,7 +4059,17 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     return { werk: st.werk, stelle: st.stelle, fotos: st.fotos || [], n: st.einheiten.length, fertig: st.einheiten.filter(e => e.status === 'fertig').length, text: st.einheiten[0].text, laeuft: analyseLaeuft };
   }
 
-  return { init, render, inArbeit, standText, laeuft: () => analyseLaeuft, fortschritt };
+  // Für die Hintergrund-Analyse in Claude Code (tools/auftrag.mjs): dieselbe Anweisung und dieselbe Prüfung wie in der App.
+  // seite = { autor, werk, stelle, einheiten: [{ ref, text }] }
+  function mitStand(fremd, tu) { const alt = st; st = fremd; try { return tu(); } finally { st = alt; } }
+  const auftrag = {
+    prompt: (seite, i, vorige) => mitStand(seite, () => promptAnalyse(i, vorige)),
+    pruefe: (seite, i, satz) => mitStand(seite, () => ({
+      fehler: pruefeEinheit(i, satz),
+      stil: satz && typeof satz === 'object' && !Array.isArray(satz) ? Pruefung.vorabUebersetzt(satz, 'Einheit ' + (i + 1)) : [] })),
+  };
+
+  return { init, render, inArbeit, standText, laeuft: () => analyseLaeuft, fortschritt, auftrag };
 })();
 
 'use strict';
