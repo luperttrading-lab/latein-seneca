@@ -26,6 +26,11 @@ nur in der Fassung „Seneca übersetzen“.
   das stimmt, liest die Arbeitssitzung vor dem Packen das Auftragsdokument noch einmal und pusht nichts, wenn es
   fehlt (CLAUDE.md, Schritt 5). Fertige Karten zeigen das Foto („Foto“). Nicht gebaut: eine Lektion aus der Web App
   selbst löschen (aus `lektionen.enc.json`) – das geht weiter nur über Claude Code.
+  Fortschritt gemessen (Probelauf 08.12.2026, 5 Seneca-Sätze, von einer zweiten Sitzung am Auftragsdokument
+  abgelesen): Start 23:18:00, übernommen 23:18:47, `geschafft` 1 um 23:20:23, 2 um 23:21:15, 3 um 23:22:14, 4 und 5
+  bis 23:23:19, „fertig“ 23:23:19 – rund eine Minute je Satz, jeder Satz einzeln gemeldet. Die Zeitfelder der
+  Sitzung sind ungenau (`seit` stand auf 23:20:00 statt 23:18:47, `puls` hinkt bis zu einer Minute nach); für die
+  Minutenangabe der Karte reicht das, auf die Sekunde ist darauf kein Verlass.
 - **3.16 – Fortschritt in jedem Reiter, gleiche Seite ersetzt in der Datei die alte (Rückmeldung des Nutzers
   08.12.2026).** Befund zum Doppel, von der Arbeitssitzung bestätigt: zwei Aufträge (22:10 und 22:34 Uhr), der erste
   im Konto gelöscht; Löschen im Konto nimmt den Eintrag nicht aus `lektionen.enc.json`, und `paket` ersetzte nur
