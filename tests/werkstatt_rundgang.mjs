@@ -3,11 +3,12 @@
 // Aufruf: node tools/baue_artefakt.mjs && node tests/werkstatt_rundgang.mjs [bildordner]
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execSync } from 'node:child_process';
 import vm from 'node:vm';
-import { entschluesseleNode } from './paket_node.mjs';
+import { entschluesseleNode, oeffneHuelleNode, entschluesseleUmschlagNode } from './paket_node.mjs';
 
 const pw = await import('playwright').catch(() =>
   import(join(execSync('npm root -g').toString().trim(), 'playwright', 'index.js')));
@@ -109,7 +110,11 @@ await seite.addInitScript(({ SAETZE, einheiten }) => {
     delete: async id => { weg.push(id); return { deleted: true }; },
     list: async () => ({ assets: [], usage: {} }),
   };
-  window.claude = { use: async n => ({ sample: fake, db, user, assets })[n] || null };
+  // Claude Code anstoßen (mcp) mitzählen; die geplante Aufgabe steht wie im echten Konto im Dokument „hintergrund“
+  const mcpRufe = window.__mcp = [];
+  const mcp = { callTool: async (server, tool, input) => { mcpRufe.push({ server, tool, input }); return { content: [], payload: {} }; } };
+  { const d = lade(); if (!d['data/users/u_test/hintergrund']) { d['data/users/u_test/hintergrund'] = { trigger: 'trig_test' }; sichere(d); } }
+  window.claude = { use: async n => ({ sample: fake, db, user, assets, mcp })[n] || null };
   // /_blob/<id> wie die Plattform: liefert das hochgeladene Bild
   const echtesFetch = window.fetch.bind(window);
   window.__blobGeholt = 0;
@@ -360,6 +365,14 @@ const pakete = () => seite.evaluate(() => Object.entries(JSON.parse(sessionStora
 const PW = 'Carthago delenda est 146';
 pruefe(await seite.locator('.regal [data-act=weitergeben]').count() === 0, 'Bibliothek: alter Kopier-Knopf „Offline-App“ sollte fehlen');
 if (FASSUNG === 'latein') {
+// Hintergrund ohne Passwort: geht nicht, sagt warum
+await neueSeite();
+await seite.locator('#ws-s1 details summary').click();
+await seite.fill('#ws-rohtext', 'Vivere, Gallio frater, omnes beate volunt.');
+await seite.click('#ws-auto');
+pruefe((await seite.locator('#ws-s1-status').innerText()).includes('Passwort'), 'Hintergrund: ohne Passwort fehlt der Hinweis');
+pruefe(await seite.evaluate(() => window.__mcp.length) === 0, 'Hintergrund: ohne Passwort angestoßen');
+await seite.click('[data-tab=bibliothek]');
 await seite.click('.offlinekarte [data-act=zugang]');
 await seite.fill('#zugang-feld', 'zu kurz');
 await seite.click('[data-act=zugang-speichern]');
@@ -379,7 +392,97 @@ let falschesPw = false; try { entschluesseleNode(liste[0][1], PW + 'x'); } catch
 pruefe(falschesPw, 'Paket: falsches Passwort entschlüsselt');
 // Neu laden: Zugang bleibt, keine doppelten Pakete
 await seite.reload(); await seite.waitForSelector('.offlinekarte');
-pruefe((await seite.locator('.offlinekarte').innerText()).includes('2 Lektionen verschlüsselt bereit'), 'Pakete: Zahl nach Neuladen falsch');
+pruefe((await seite.locator('.offlinekarte').innerText()).includes('2 verschlüsselt bereit'), 'Pakete: Zahl nach Neuladen falsch');
+
+// Hintergrund-Auftrag mit Kontrolle: Text erkennen, prüfen, „Im Hintergrund fertig machen“
+const auftragsDoks = () => seite.evaluate(() => Object.entries(JSON.parse(sessionStorage.getItem('fakedb') || '{}')).filter(([k]) => k.includes('/bibliothek/auftraege/')));
+await neueSeite();
+await seite.locator('#ws-s1 details summary').click();
+await seite.fill('#ws-rohtext', 'Vivere, Gallio frater, omnes beate volunt.');
+await seite.click('#ws-erkennen');
+await seite.waitForSelector('#ws-einheiten .einheit');
+if (bilder) { await seite.locator('#ws-hintergrund').scrollIntoViewIfNeeded(); await seite.screenshot({ path: `${bilder}/h0-schritt2.png` }); }
+await seite.click('#ws-hintergrund');
+await seite.waitForSelector('.hgkarte', { timeout: 15000 }).catch(() => fehler.push('Hintergrund: Karte in der Bibliothek fehlt'));
+if (bilder) await seite.screenshot({ path: `${bilder}/h1-auftrag.png` });
+let doks = await auftragsDoks();
+pruefe(doks.length === 1 && doks[0][1].status === 'wartet' && doks[0][1].einheiten.length === 3, 'Hintergrund: Auftrag nicht im Konto');
+const [auftragPfad, auftrag] = doks[0], auftragId = auftragPfad.split('/').pop();
+pruefe(auftragPfad.split('/').length === 6, 'Hintergrund: Pfad des Auftrags hat keine gerade Segmentzahl');
+const ruf = await seite.evaluate(() => window.__mcp[0]);
+pruefe(ruf && ruf.server === 'Claude Code Remote' && ruf.tool === 'fire_trigger' && ruf.input.trigger_id === 'trig_test' && ruf.input.text.includes(auftragId), 'Hintergrund: Claude Code nicht (richtig) angestoßen');
+pruefe(await seite.locator('.tkarte.arbeit:not(.hgkarte)').count() === 0, 'Hintergrund: Werkstatt nicht geleert');
+pruefe((await seite.locator('.hgkarte').innerText()).includes('startet gleich'), 'Hintergrund: Karte ohne Stand');
+// Der Zufallsschlüssel des Auftrags steckt, mit dem Passwort verschlüsselt, in der Hülle (unabhängig mit node:crypto geöffnet)
+pruefe(Buffer.from(auftrag.ck, 'base64').length === 32 && oeffneHuelleNode(auftrag.huelle, PW).equals(Buffer.from(auftrag.ck, 'base64')), 'Hintergrund: Hülle passt nicht zum Schlüssel');
+pruefe(!JSON.stringify(auftrag).includes(PW), 'Hintergrund: Passwort steht im Auftrag');
+// Die Claude-Code-Sitzung nachgestellt, mit dem echten Werkzeug: plan → Sätze → pruefe → paket
+{
+  const ordner = mkdtempSync(join(tmpdir(), 'auftrag-')), liste = join(ordner, 'liste.json'), ziel = join(ordner, 'lektionen.enc.json');
+  writeFileSync(liste, JSON.stringify([{ id: auftragId, data: auftrag, version: 1 }]));
+  const lauf = b => { try { return execSync(`node ${join(wurzel, 'tools/auftrag.mjs')} ${b}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return 'EXIT ' + e.status + ' ' + e.stdout; } };
+  pruefe(lauf(`plan ${liste} ${ordner}`).includes('3 Sätze'), 'Werkzeug: plan findet den Auftrag nicht');
+  const dir = join(ordner, auftragId);
+  pruefe(readFileSync(join(dir, 'prompt-2.txt'), 'utf8').includes('Analysiere NUR Einheit 2'), 'Werkzeug: Anweisung fehlt');
+  const halb = JSON.parse(JSON.stringify(SAETZE[1])); delete halb.gut;
+  writeFileSync(join(dir, 'satz-2.json'), JSON.stringify(halb));
+  pruefe(lauf(`pruefe ${dir} 2`).startsWith('EXIT 1') && readFileSync(join(dir, 'korrektur-2.txt'), 'utf8').includes('hatte Fehler:'), 'Werkzeug: unvollständiger Satz nicht abgelehnt');
+  pruefe(lauf(`paket ${dir} ${ziel}`).includes('NICHT FERTIG'), 'Werkzeug: Paket trotz fehlender Sätze');
+  SAETZE.forEach((s, i) => writeFileSync(join(dir, `satz-${i + 1}.json`), JSON.stringify(s)));
+  for (const n of [1, 2, 3]) pruefe(lauf(`pruefe ${dir} ${n}`).startsWith('ok'), `Werkzeug: Satz ${n} besteht die Prüfung nicht`);
+  writeFileSync(ziel, JSON.stringify({ v: 1, eintraege: [{ salz: 'AAAA', iv: 'AAAA', daten: 'x'.repeat(50) }] }));   // vorhandene Lektion bleibt
+  pruefe(lauf(`paket ${dir} ${ziel}`).startsWith('ok'), 'Werkzeug: Paket nicht gebaut');
+  const datei = readFileSync(ziel, 'utf8'), paket = JSON.parse(datei), e = paket.eintraege.find(x => x.auftrag === auftragId);
+  pruefe(paket.eintraege.length === 2 && !!e, 'Werkzeug: Eintrag fehlt oder vorhandene Lektion verloren');
+  pruefe(!datei.includes('Gallio') && !datei.includes(auftrag.ck), 'Werkzeug: Klartext oder Schlüssel im Paket');
+  let klar = null; try { klar = JSON.parse(entschluesseleUmschlagNode(e, PW)); } catch (err) { fehler.push('Werkzeug: Paket lässt sich mit dem Passwort nicht öffnen: ' + err.message); }
+  pruefe(klar && klar.id === auftragId && klar.saetze.length === 3 && klar.titel === 'De vita beata', 'Werkzeug: Inhalt des Pakets falsch');
+  pruefe(klar && await seite.evaluate(k => Pruefung.pruefeText(k).length === 0, klar), 'Werkzeug: Lektion besteht die Prüfung der App nicht');
+  let falsch = false; try { entschluesseleUmschlagNode(e, PW + 'x'); } catch (_) { falsch = true; }
+  pruefe(falsch, 'Werkzeug: falsches Passwort öffnet das Paket');
+  lauf(`paket ${dir} ${ziel}`);
+  pruefe(JSON.parse(readFileSync(ziel, 'utf8')).eintraege.length === 2, 'Werkzeug: zweiter Lauf legt die Lektion doppelt ab');
+}
+// Auftrag läuft in einer anderen Sitzung: plan lässt ihn liegen; hängt er (über 25 Minuten), nimmt plan ihn wieder
+{
+  const ordner = mkdtempSync(join(tmpdir(), 'auftrag-')), liste = join(ordner, 'liste.json');
+  const plan = a => { writeFileSync(liste, JSON.stringify([{ id: auftragId, data: a, version: 2 }])); return execSync(`node ${join(wurzel, 'tools/auftrag.mjs')} plan ${liste} ${ordner}`, { encoding: 'utf8' }); };
+  pruefe(plan({ ...auftrag, status: 'laeuft', seit: Date.now() - 60000 }).includes('Kein wartender Auftrag'), 'Werkzeug: laufender Auftrag wird doppelt geplant');
+  pruefe(plan({ ...auftrag, status: 'laeuft', seit: Date.now() - 1800000 }).includes('3 Sätze'), 'Werkzeug: hängender Auftrag bleibt liegen');
+  pruefe(plan({ ...auftrag, status: 'fehler', fehler: 'x' }).includes('Kein wartender Auftrag'), 'Werkzeug: gescheiterter Auftrag startet ungefragt neu');
+}
+// Gescheitert: Karte sagt warum, „Nochmal anstoßen“ stellt auf „wartet“ zurück und stößt Claude Code wieder an
+await seite.evaluate(p => { const d = JSON.parse(sessionStorage.getItem('fakedb')); Object.assign(d[p], { status: 'fehler', fehler: 'Push abgelehnt' }); sessionStorage.setItem('fakedb', JSON.stringify(d)); }, auftragPfad);
+await seite.reload(); await geladen();
+await seite.click('[data-tab=bibliothek]');
+await seite.waitForSelector('.hgkarte [data-act=auftrag-anstossen]', { timeout: 10000 }).catch(() => fehler.push('Hintergrund: „Nochmal anstoßen“ fehlt nach Fehler'));
+pruefe((await seite.locator('.hgkarte').innerText()).includes('Push abgelehnt'), 'Hintergrund: Karte nennt den Fehler nicht');
+await seite.click('.hgkarte [data-act=auftrag-anstossen]');
+await seite.waitForFunction(() => window.__mcp.length === 1, null, { timeout: 10000 }).catch(() => fehler.push('Hintergrund: „Nochmal anstoßen“ stößt nicht an'));
+doks = await auftragsDoks();
+pruefe(doks.length === 1 && doks[0][1].status === 'wartet' && !doks[0][1].fehler && doks[0][1].ck === auftrag.ck && doks[0][1].einheiten.length === 3, 'Hintergrund: Auftrag nach „Nochmal anstoßen“ nicht wieder wartend (oder beschädigt)');
+// Die Sitzung meldet „fertig“: Karte zeigt es, „Ausblenden“ räumt auf
+await seite.evaluate(p => { const d = JSON.parse(sessionStorage.getItem('fakedb')); d[p].status = 'fertig'; sessionStorage.setItem('fakedb', JSON.stringify(d)); }, auftragPfad);
+await seite.reload(); await geladen();
+await seite.click('[data-tab=bibliothek]');
+await seite.waitForSelector('.hgkarte.fertig', { timeout: 10000 }).catch(() => fehler.push('Hintergrund: fertiger Auftrag wird nicht angezeigt'));
+pruefe((await seite.locator('.hgkarte').innerText()).includes('liegt in der Web App'), 'Hintergrund: Karte sagt nicht, wo die Lektion liegt');
+if (bilder) await seite.screenshot({ path: `${bilder}/h2-fertig.png` });
+await seite.click('.hgkarte [data-act=auftrag-weg]');
+await seite.waitForFunction(() => !document.querySelector('.hgkarte'));
+pruefe((await auftragsDoks()).length === 0, 'Hintergrund: Auftrag nach „Ausblenden“ noch im Konto');
+// Ohne Kontrolle: ein Knopf – erkennen und gleich abschicken
+await neueSeite();
+await seite.locator('#ws-s1 details summary').click();
+await seite.fill('#ws-rohtext', 'Vivere, Gallio frater, omnes beate volunt.');
+if (bilder) { await seite.locator('#ws-auto').scrollIntoViewIfNeeded(); await seite.screenshot({ path: `${bilder}/h3-schritt1.png` }); }
+await seite.click('#ws-auto');
+await seite.waitForSelector('.hgkarte', { timeout: 15000 }).catch(() => fehler.push('Ohne Kontrolle: Auftrag nicht abgeschickt'));
+doks = await auftragsDoks();
+pruefe(doks.length === 1 && doks[0][1].einheiten.length === 3 && await seite.evaluate(() => window.__mcp.length) === 1, 'Ohne Kontrolle: Auftrag oder Anstoß fehlt');
+await seite.click('.hgkarte [data-act=auftrag-weg]'); await seite.click('.hgkarte [data-act=auftrag-weg]');
+await seite.waitForFunction(() => !document.querySelector('.hgkarte'));
+pruefe((await auftragsDoks()).length === 0, 'Hintergrund: Verwerfen löscht den Auftrag nicht');
 } else pruefe(await seite.locator('.offlinekarte').count() === 0, 'Seneca: Karte „Offline-App“ sollte fehlen');
 
 // Text entfernen (zweistufig) – mit seinen Fotos

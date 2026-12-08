@@ -46,15 +46,19 @@ Werkzeug für Artefakt-Daten nehmen (ArtifactData).
    `[{ "id", "data", "version" }]` selbst nach `/tmp/auftrag/liste.json` schreiben). Dann
    `node tools/auftrag.mjs plan <datei> /tmp/auftrag`. „Kein wartender Auftrag“ → Ende ohne Nachricht.
 3. Je Auftrag das Dokument `P/<auftrag>` ändern (`update` bzw. `merge`, mit der Version aus der Planausgabe):
-   `{"status": "laeuft", "seit": <Millisekunden>}`.
+   `{"status": "laeuft", "seit": <Millisekunden>}`. Wird das wegen der Version abgelehnt, hat eine andere Sitzung
+   den Auftrag übernommen: diesen Auftrag auslassen.
 4. Je Satz `n`: die Anweisung in `/tmp/auftrag/<auftrag>/prompt-<n>.txt` ausführen, das Ergebnis als reines
    JSON-Objekt nach `/tmp/auftrag/<auftrag>/satz-<n>.json` schreiben, dann
    `node tools/auftrag.mjs pruefe /tmp/auftrag/<auftrag> <n>`. Bei `FEHLER` nach `korrektur-<n>.txt` nachbessern
    (höchstens zwei Mal), bei `STIL` ein Mal. Mehrere Sätze gleichzeitig über Unteragenten (je Satz einer, höchstens
    vier gleichzeitig, jeder macht Schritt 4 für seinen Satz ganz); ohne Unteragenten nacheinander selbst.
 5. `node tools/auftrag.mjs paket /tmp/auftrag/<auftrag> ../Latein-satz/lektionen.enc.json`.
+   Vorher in Latein-satz `git fetch origin main && git checkout -B main origin/main` (frischer Stand).
    Bei „ok“: in Latein-satz committen („Lektion aus Hintergrund-Auftrag“), auf `main` pushen und prüfen, dass die
-   Datei unter Pages ankommt. Bei einer Probe (`PROBE`) nichts committen und nichts pushen.
+   Datei unter Pages ankommt. Lehnt GitHub den Push ab (eine andere Sitzung war schneller): `git fetch origin main &&
+   git reset --hard origin/main`, den Befehl `paket` wiederholen, committen, pushen – höchstens drei Mal.
+   Bei einer Probe (`PROBE`) nichts committen und nichts pushen, nur `git push --dry-run origin HEAD:main`.
 6. Dokument `P/<auftrag>` ändern: `{"status": "fertig", "fertig": <Millisekunden>}`;
    ging es nicht: `{"status": "fehler", "fehler": "<ein Satz, was fehlt>"}`.
 7. Push-Nachricht: welche Seite fertig ist und dass sie in der Web-App liegt (oder was fehlt).

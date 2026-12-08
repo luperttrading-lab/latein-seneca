@@ -42,7 +42,12 @@ const [befehl, ...arg] = process.argv.slice(2);
 if (befehl === 'plan') {
   const [quelle, ordner] = arg;
   if (!quelle || !ordner) ende(2, 'Aufruf: node tools/auftrag.mjs plan <datei mit den aufträgen> <arbeitsordner>');
-  const offen = zeilen(quelle).filter(d => ID.test(d.id) && d.data.status !== 'fertig' && gueltig(d.data));
+  // Offen ist, was wartet – und was seit über 25 Minuten „läuft“ (die Sitzung dazu ist dann weg). Was gerade läuft,
+  // gehört einer anderen Sitzung; Gescheitertes stößt der Nutzer in der App neu an (dann steht es wieder auf „wartet“).
+  const alle = zeilen(quelle).filter(d => ID.test(d.id) && gueltig(d.data)), jetzt = Date.now();
+  const frei = a => !a.status || a.status === 'wartet' || (a.status === 'laeuft' && jetzt - (a.seit || 0) > 1500000);
+  const offen = alle.filter(d => frei(d.data));
+  for (const d of alle) if (d.data.status === 'laeuft' && !frei(d.data)) console.log(`Übersprungen: ${d.id} läuft schon in einer anderen Sitzung.`);
   if (!offen.length) ende(0, 'Kein wartender Auftrag.');
   for (const d of offen) {
     const a = d.data, dir = join(ordner, d.id), seite = seiteAus(a);
@@ -107,7 +112,7 @@ if (befehl === 'paket') {
   paket.eintraege = paket.eintraege.filter(e => e.auftrag !== a.id).concat(eintrag);
   writeFileSync(datei, JSON.stringify(paket) + '\n');
   console.log(`ok: „${titel}“, ${saetze.length} Sätze, ${(daten.length / 1024).toFixed(0)} KB verschlüsselt → ${datei} (${paket.eintraege.length} Einträge)`);
-  if (a.probe) console.log('PROBE: nichts committen, nichts pushen.');
+  if (a.probe) console.log('PROBE: nichts committen, nichts pushen. Nur den Weg prüfen: im Ordner von Latein-satz `git push --dry-run origin HEAD:main` – das Ergebnis im Abschluss nennen.');
   process.exit(0);
 }
 

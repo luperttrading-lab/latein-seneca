@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { execSync } from 'node:child_process';
 import vm from 'node:vm';
-import { verschluesseleNode } from './paket_node.mjs';
+import { verschluesseleNode, verschluesseleUmschlagNode } from './paket_node.mjs';
 
 const pw = await import('playwright').catch(() =>
   import(join(execSync('npm root -g').toString().trim(), 'playwright', 'index.js')));
@@ -153,7 +153,8 @@ try {
   pruefe((await p.locator('#hol-status').innerText()).includes('1 Lektion neu'), 'Holen: Meldung fehlt');
   await foto('w3-geholt');
   // Neue Lektion in der Datei: beim nächsten Öffnen von selbst da, ohne Zutun; nichts doppelt
-  paketDatei.eintraege.push(verschluesseleNode(JSON.stringify(seite('lektion-d', 'Lektion D', S.slice(2, 4))), PW));
+  // … diese kommt aus einem Hintergrund-Auftrag: mit Umschlag (Zufallsschlüssel, der mit dem Passwort verschlüsselt ist)
+  paketDatei.eintraege.push({ ...verschluesseleUmschlagNode(JSON.stringify(seite('lektion-d', 'Lektion D', S.slice(2, 4))), PW), auftrag: 'lektion-d' });
   await p.reload(); await geladen();
   await p.click('[data-tab=bibliothek]');
   await p.waitForFunction(() => document.querySelectorAll('.regal .tkarte').length === 4, null, { timeout: 15000 });

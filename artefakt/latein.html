@@ -476,7 +476,7 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .hgwahl { margin: 4px 0 10px; }
 
 </style>
-<script>const APP_VERSION = '3.11'; window.APP_KONFIG = {"name":"Latein Satz für Satz","start":"bibliothek","beispiel":false,"eingebaut":false,"weitergabe":true,"artefakt":"https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz"};</script>
+<script>const APP_VERSION = '3.12'; window.APP_KONFIG = {"name":"Latein Satz für Satz","start":"bibliothek","beispiel":false,"eingebaut":false,"weitergabe":true,"artefakt":"https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz"};</script>
 </head>
 <body>
 <header class="kopf">
@@ -5375,12 +5375,14 @@ async function verwirfAuftrag(id) {
   render();
 }
 function auftragsKarte(a) {
-  const alt = Date.now() - (a.seit || a.erstellt || 0) > 180000, fertig = a.status === 'fertig';
+  const dauer = Date.now() - (a.seit || a.erstellt || 0), alt = dauer > 180000, fertig = a.status === 'fertig';
+  const haengt = a.status === 'laeuft' && dauer > 1500000;   // 25 Minuten ohne Ergebnis: die Sitzung ist wohl weg
   const lage = fertig ? 'fertig ✓ – liegt in der Web App'
     : a.status === 'fehler' ? 'nicht fertig geworden' + (a.fehler ? ': ' + a.fehler : '')
+    : haengt ? 'seit über 25 Minuten ohne Ergebnis'
     : a.status === 'laeuft' ? 'wird gerade analysiert – du kannst die App schließen'
     : alt ? 'wartet noch auf den Start' : 'abgeschickt – startet gleich';
-  const anstossen = a.status === 'fehler' || (a.status === 'wartet' && alt);
+  const anstossen = a.status === 'fehler' || haengt || (a.status === 'wartet' && alt);
   return `<div class="tkarte arbeit hgkarte${fertig ? ' fertig' : ''}" data-auftrag="${esc(a.id)}">
       <span class="tbild">${bildHtml(a.fotos, (a.einheiten?.[0]?.text || '').split(' ')[0])}</span>
       <span class="tinfo"><span class="tmarke">Im Hintergrund</span><span class="ttitel">${esc(a.werk || 'Neue Seite')}</span>
@@ -5578,7 +5580,10 @@ document.addEventListener('click', e => {
     case 'zugang': return zeigeZugang();
     case 'auftrag-anstossen': {
       const id = el.dataset.id; el.disabled = true;
-      return stosseAn(id).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet gleich.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
+      // zurück auf „wartet“, sonst überspringt die Sitzung einen gescheiterten oder hängenden Auftrag
+      const a = auftraege.find(x => x.id === id), neu = a && a.status !== 'wartet' ? { ...a, status: 'wartet', seit: Date.now() } : null;
+      if (neu) { delete neu.id; delete neu.fehler; Object.assign(a, { status: 'wartet', seit: neu.seit, fehler: undefined }); }
+      return (neu ? auftragsSammlung().doc(id).set(neu).catch(() => {}) : Promise.resolve()).then(() => stosseAn(id)).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet gleich.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
     }
     case 'auftrag-weg':
       if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Wirklich verwerfen?'; return; }

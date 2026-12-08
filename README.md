@@ -17,6 +17,30 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **3.12 – Analyse im Hintergrund (Wunsch des Nutzers 08.12.2026: „Bild einscannen, auf Start drücken, fertig“):**
+  In „Latein Satz für Satz“ (claude.ai) gibt es zwei neue Knöpfe: „Ohne Kontrolle starten“ (Schritt 1: Text erkennen und
+  sofort abschicken) und „Im Hintergrund fertig machen“ (Schritt 2: nach dem Prüfen abschicken). Die App legt die Seite
+  als Auftrag im Konto ab (`data/users/<id>/bibliothek/auftraege/<auftrag>`) und stößt über die Seitenfähigkeit `mcp`
+  (Server „Claude Code Remote“, Werkzeug `fire_trigger`) die geplante Aufgabe „Latein: Hintergrund-Aufträge“ an; deren
+  Kennung steht im Kontodokument `data/users/<id>/hintergrund`. Eine frische Claude-Code-Sitzung analysiert die Sätze
+  (Ablauf: CLAUDE.md „Hintergrund-Aufträge“, Werkzeug `tools/auftrag.mjs` mit denselben Anweisungen und derselben Prüfung
+  wie die App), verschlüsselt die Lektion und pusht sie nach Latein-satz; die Web-App holt sie von selbst. In der
+  Bibliothek von claude.ai erscheint nur eine Karte „Im Hintergrund“ (wartet / läuft / fertig / Fehler, „Nochmal
+  anstoßen“, „Verwerfen“), nicht die Lektion.
+  - Verschlüsselung ohne Passwort in der Sitzung: Die App erzeugt je Auftrag einen Zufallsschlüssel `ck` und legt ihn,
+    mit dem Passwortschlüssel verschlüsselt, als `huelle` bei. Die Sitzung verschlüsselt nur mit `ck`; im Paket steht
+    `{salz, iv, daten, kiv, k, auftrag}`. Die Web-App öffnet: Passwort → `k` → `ck` → Lektion.
+  - Messung (Probe mit drei Seneca-Sätzen, frische Sitzung, 08.12.): alle drei Sätze bestehen die Prüfung im ersten
+    Anlauf, etwa 2 Minuten, 3,36 $ API-Gegenwert (rund 1,5 $ Grundlast der Sitzung plus 0,6 $ je Satz; die Sätze laufen
+    in Unteragenten nebeneinander).
+  - Grenzen: Das Erkennen des Textes läuft weiter in der App (rund eine Minute offen lassen), erst die Analyse im
+    Hintergrund. Die frische Sitzung hat die Werkzeuge `mcp__claude-artifacts__*` nicht und nimmt das eingebaute
+    Werkzeug für Artefakt-Daten. Sammlungspfade brauchen dort eine ungerade Zahl von Abschnitten, Dokumente eine gerade
+    (deshalb `bibliothek/auftraege`). Zwei Sitzungen gleichzeitig: `plan` lässt laufende Aufträge liegen (erst nach
+    25 Minuten gelten sie als hängend), der Statuswechsel prüft die Version.
+  - Tests in `tests/werkstatt_rundgang.mjs`: Auftrag im Konto, Hülle unabhängig mit node:crypto geöffnet, Anstoß über
+    `mcp`, das echte Werkzeug `plan` → `pruefe` → `paket`, Paket mit Passwort geöffnet, falsches Passwort scheitert;
+    `tests/webapp_rundgang.mjs` holt eine Lektion mit Umschlag.
 - **3.11 – Analyse macht von selbst weiter (Entscheidung des Nutzers 08.12.2026):** Wird die Seite geschlossen, während
   Sätze laufen (in der Claude-App: Ansicht zu, zurück in den Chat), beendet die Plattform die Seite samt Analyse –
   Hintergrundarbeit gibt es dort nicht. Laufende Sätze stehen deshalb als „läuft“ im Konto; beim nächsten Öffnen der App
