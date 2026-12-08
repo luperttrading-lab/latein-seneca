@@ -482,7 +482,7 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 </style>
 <title>Latein Satz für Satz</title>
 <script>
-const APP_VERSION = '3.9';          // bei JEDER Änderung hochzählen
+const APP_VERSION = '3.10';          // bei JEDER Änderung hochzählen
 window.APP_KONFIG = {"name":"Latein Satz für Satz","start":"bibliothek","beispiel":false,"eingebaut":false,"speicher":"latein","webapp":true,"artefakt":"https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz"};
 </script>
 </head>
@@ -2185,7 +2185,8 @@ window.Werkstatt = (() => {
   let api = null;            // { sample, grenzen, laden, speichern, uebernehmen, melde, esc, $ }
   let st = leer(), fotos = [], vorschau = [], analyseLaeuft = false;
   // Begradigen (scan.js): originale = die gewählten Fotos, gerade = dieselben begradigt (leer, wenn es nicht ging)
-  let originale = [], gerade = [], begradigeLauf = 0, begradigeLaeuft = false;
+  let originale = [], gerade = [], geradeOk = [], begradigeLauf = 0, begradigeLaeuft = false;
+  let wach = null;           // Wake Lock: Bildschirm bleibt an, solange die Analyse läuft
   const laufend = new Set();  // AbortController der laufenden Aufrufe
 
   function leer() { return { autor: '', werk: '', stelle: '', unsicher: [], einheiten: [], fotos: [], phase: 1 }; }
@@ -2255,9 +2256,44 @@ Antworte nur mit JSON in dieser Form:
   const meldung = e => MELDUNG[e?.code] || 'Verbindungsfehler. Bitte noch einmal versuchen.';
   const endgueltig = c => ['not_granted', 'sampling_disabled', 'rate_limited', 'session_expired', 'not_declared', 'capability_disabled', 'capability_removed'].includes(c);
 
+  // Vorhandenen Text ersetzen nur nach zweitem Tippen
+  function erstBestaetigen(knopf) {
+    if (!st.einheiten.length || knopf?.dataset.sicher === '1') return false;
+    if (knopf) { knopf.dataset.sicher = '1'; knopf.textContent = 'Wirklich neu erkennen?'; }
+    status('ws-s1-status', 'Erneut tippen: Der erkannte Text dieser Seite und alle analysierten Sätze werden ersetzt.');
+    return true;
+  }
+
+  // Gespeichertes Foto einer angefangenen Seite holen (2000 px, aus dem Konto)
+  async function holeBlob(id) {
+    try { const r = await fetch('/_blob/' + id); if (r.ok) { const b = await r.blob(); if (/^image\//.test(b.type)) return b; } } catch (_) { /* weiter über das Bild */ }
+    return new Promise((ok, nein) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+        c.getContext('2d').drawImage(img, 0, 0);
+        c.toBlob(b => (b ? ok(b) : nein(new Error('leer'))), 'image/jpeg', 0.92);
+      };
+      img.onerror = () => nein(new Error('laden'));
+      img.src = '/_blob/' + id;
+    });
+  }
+
   async function erkennen() {
     const roh = (api.$('ws-rohtext')?.value || '').trim();
-    if (!fotos.length && !roh) return;
+    const gespeichert = !fotos.length && !roh && !begradigeLaeuft && st.fotos?.length;
+    if (!fotos.length && !roh && !gespeichert) return;
+    if (erstBestaetigen(api.$('ws-erkennen'))) return;
+    delete api.$('ws-erkennen')?.dataset.sicher;
+    if (gespeichert) {
+      status('ws-s1-status', 'Gespeichertes Foto wird geladen …');
+      let blobs;
+      try { blobs = await Promise.all(st.fotos.map(f => holeBlob(f.id))); } catch (_) {
+        zeige(); return status('ws-s1-status', 'Das gespeicherte Foto ließ sich nicht laden. Bitte das Foto neu wählen.');
+      }
+      await nimmFotos(blobs, st.begradigt);        // schon begradigte Fotos nicht noch einmal
+      if (!fotos.length) return;
+    }
     const knopf = api.$('ws-erkennen'); if (knopf) knopf.disabled = true;
     status('ws-s1-status', 'Claude liest den Text …');
     const ctl = new AbortController(); laufend.add(ctl);
@@ -2280,6 +2316,7 @@ Antworte nur mit JSON in dieser Form:
       if (fotos.length && !roh) {
         status('ws-s1-status', `${st.einheiten.length} Einheiten erkannt. Foto wird gespeichert …`);
         api.loescheFotos(alteFotos);
+        st.begradigt = fotos.map((f, k) => fotos === gerade && !!geradeOk[k]);
         st.fotos = await api.speichereFotos(fotos);
       }
       sichere(); zeige();
@@ -2287,8 +2324,24 @@ Antworte nur mit JSON in dieser Form:
       api.$('ws-s2')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
       status('ws-s1-status', meldung(e));
-    } finally { laufend.delete(ctl); if (knopf) knopf.disabled = false; }
+    } finally { laufend.delete(ctl); zeige(); }
   }
+
+  // Fortschritt aus dem Datenstrom – nur wo Claude gerade ist, nie der Inhalt (der nähme die Lösung vorweg).
+  // Reihenfolge der Felder wie im Beispiel: w → teile → schritte → merke → woertlich/gut
+  function fortschritt(text, nWoerter) {
+    const nach = k => { const m = new RegExp('"' + k + '"\\s*:').exec(text); return m ? m.index : -1; };
+    const zaehle = (k, ab) => (text.slice(ab).match(new RegExp('"' + k + '"\\s*:', 'g')) || []).length;
+    if (nach('woertlich') >= 0 || nach('gut') >= 0) return 'Übersetzung';
+    if (nach('merke') >= 0) return 'Merkregeln';
+    const sch = nach('schritte');
+    if (sch >= 0) return 'Lernschritt ' + Math.max(1, zaehle('ph', sch));
+    if (nach('teile') >= 0) return 'Gliederung';
+    const w = nach('w');
+    if (w >= 0) return `Wörter ${Math.min(nWoerter, zaehle('t', w))} von ${nWoerter}`;
+    return 'beginnt';
+  }
+  const woerterIn = t => t.split(/\s+/).filter(x => /\p{L}/u.test(x)).length;
 
   // ───────── Analyse je Einheit
   function promptAnalyse(i, vorige) {
@@ -2343,12 +2396,12 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
   }
 
   async function analysiereEinheit(i, frisch) {
-    const e = st.einheiten[i];
+    const e = st.einheiten[i], nWoerter = woerterIn(e.text);
     e.status = 'laeuft'; e.fehler = []; e.info = 'Claude denkt nach …'; zeigeListe();
     const ctl = new AbortController(); laufend.add(ctl);
     const opts = (rund) => {
       const o = { modelTier: 'complex', signal: ctl.signal,
-        onText: ({ text }) => { e.info = `${rund ? 'korrigiert' : 'schreibt'} … ${text.length.toLocaleString('de-DE')} Zeichen`; zeigeListe(); } };
+        onText: ({ text }) => { e.info = `${rund ? 'korrigiert' : 'schreibt'} · ${fortschritt(text, nWoerter)}`; zeigeListe(); } };
       if (frisch || rund > 0) o.cache = false;   // „Nochmal“ und Nachbesserung sollen wirklich neu fragen
       return o;
     };
@@ -2375,6 +2428,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
   async function analysiereAlle(nur) {
     if (analyseLaeuft) return;
     analyseLaeuft = true; st.phase = Math.max(st.phase, 3); sichere(); zeige();
+    await halteWach();
     const offen = st.einheiten.map((e, i) => i).filter(i => (nur ? i === nur.i : st.einheiten[i].status !== 'fertig'));
     let abbruch = null;
     const arbeiter = async () => {             // zwei Sätze gleichzeitig; die Plattform reiht weitere ein
@@ -2385,11 +2439,31 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     };
     await Promise.all([arbeiter(), arbeiter()]);
     analyseLaeuft = false;
+    lasseSchlafen();
     if (st.einheiten.length && st.einheiten.every(e => e.status === 'fertig')) st.phase = 4;
     sichere(); zeige();
     if (abbruch) status('ws-s4-status', meldung(abbruch));
     else if (st.phase === 4) api.$('ws-s4')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  // Bildschirm an lassen, solange analysiert wird: Sperrt sich das Handy, hält iOS die Seite und damit die Analyse an.
+  // Erlaubt der Browser das nicht, steht ein Hinweis da, wie man die automatische Sperre abschaltet.
+  async function halteWach() {
+    let ok = false;
+    try { if (!wach && navigator.wakeLock) { wach = await navigator.wakeLock.request('screen'); wach.addEventListener?.('release', () => { wach = null; }); } ok = !!wach; } catch (_) { wach = null; }
+    const h = api.$('ws-wach');
+    if (h) {
+      h.hidden = false;
+      h.textContent = ok ? 'Der Bildschirm bleibt an, solange die Analyse läuft. Das Handy kann einfach liegen bleiben, nur nicht sperren oder die App wechseln.'
+        : 'Sperrt sich das Handy oder wechselst du die App, hält die Analyse an (fertige Sätze bleiben). Zum Liegenlassen solange Einstellungen → Anzeige & Helligkeit → Automatische Sperre auf „Nie“ stellen.';
+    }
+  }
+  function lasseSchlafen() {
+    const w = wach; wach = null; w?.release?.().catch(() => {});
+    const h = api?.$('ws-wach'); if (h) h.hidden = true;
+  }
+  // Nach Rückkehr in die App gibt iOS die Sperre frei: neu anfordern, solange noch analysiert wird
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && analyseLaeuft && api) halteWach(); });
 
   // ───────── Ergebnis
   function textObjekt() {
@@ -2428,7 +2502,8 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       <div class="knoepfe"><button class="btn2 klein" data-w="foto-original" id="ws-original" type="button" hidden>Original verwenden</button></div>` : ''}
       <details ${foto ? '' : 'open'}><summary class="leise">${foto ? 'Ohne Foto: lateinischen Text einfügen' : 'Lateinischen Text einfügen'}</summary>
         <textarea id="ws-rohtext" class="latein" rows="5" placeholder="Vivere, Gallio frater, omnes beate volunt …"></textarea></details>
-      <div class="knoepfe"><button class="btn" data-w="erkennen" id="ws-erkennen" disabled>Text erkennen</button><span class="leise" id="ws-s1-status"></span></div>
+      <div class="knoepfe"><button class="btn" data-w="erkennen" id="ws-erkennen" disabled>Text erkennen</button>
+        <button class="btn2" data-w="neu" data-s="ws-s1-status" id="ws-neu1" type="button" hidden>Seite verwerfen</button><span class="leise" id="ws-s1-status"></span></div>
     </section>
 
     <section class="schritt zu" id="ws-s2">
@@ -2448,6 +2523,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     <section class="schritt zu" id="ws-s3">
       <h3><span class="nr">3</span>Analyse</h3>
       <p class="leise">Pro Satz ein bis zwei Minuten. Fertige Sätze bleiben gespeichert, auch wenn du die App schließt.</p>
+      <p class="leise nur-offen" id="ws-wach" hidden></p>
       <ul class="liste nur-offen" id="ws-fortschritt"></ul>
       <div class="knoepfe nur-offen">
         <button class="btn2" data-w="stopp" id="ws-stopp" hidden>Anhalten</button>
@@ -2461,7 +2537,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       <div class="knoepfe nur-offen"><button class="btn" data-w="uebernehmen" id="ws-uebernehmen">Übernehmen und übersetzen</button><span class="leise" id="ws-s4-status"></span></div>
     </section>
 
-    <div class="knoepfe"><button class="btn2" data-w="neu" id="ws-neu">Neue Seite beginnen</button><span class="leise" id="ws-neu-status"></span></div>
+    <div class="knoepfe"><button class="btn2" data-w="neu" data-s="ws-neu-status" id="ws-neu" hidden>Seite verwerfen</button><span class="leise" id="ws-neu-status"></span></div>
     </div>`;
   }
 
@@ -2512,9 +2588,14 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     if (st.phase >= 2) zeigeEinheiten();
     if (st.phase >= 3) zeigeListe();
     zeigeErgebnis();
-    $('ws-erkennen').disabled = begradigeLaeuft || (!fotos.length && !($('ws-rohtext')?.value || '').trim());
+    const roh = ($('ws-rohtext')?.value || '').trim(), gespeichert = !!st.fotos?.length;
+    $('ws-erkennen').disabled = begradigeLaeuft || laufend.size > 0 || (!fotos.length && !roh && !gespeichert);
+    const ersk = $('ws-erkennen');
+    if (ersk.dataset.sicher !== '1') ersk.textContent = st.einheiten.length && (fotos.length || roh || gespeichert) ? 'Text neu erkennen' : 'Text erkennen';
+    const etwas = st.einheiten.length || gespeichert || fotos.length;
+    for (const id of ['ws-neu', 'ws-neu1']) if ($(id)) $(id).hidden = !etwas || analyseLaeuft;
     const w = $('ws-original');
-    if (w) { w.hidden = !gerade.length || begradigeLaeuft; w.textContent = fotos === originale ? 'Begradigtes Foto verwenden' : 'Original verwenden'; }
+    if (w) { w.hidden = !gerade.length || begradigeLaeuft || gerade === originale; w.textContent = fotos === originale ? 'Begradigtes Foto verwenden' : 'Original verwenden'; }
   }
 
   function zeigeVorschau() {
@@ -2536,11 +2617,17 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
 
   // Jedes Foto wird begradigt und gleichmäßig ausgeleuchtet (Scan.begradige aus scan.js), bevor Claude es liest.
   // Geht das nicht (zu wenig Text, kein Scanner, Zeitlimit), bleibt das Foto, wie es ist.
-  async function nimmFotos(dateien) {
+  // schonGerade: je Foto true, wenn es schon begradigt ist (gespeichertes Foto einer angefangenen Seite)
+  async function nimmFotos(dateien, schonGerade = []) {
     const bilder = [...dateien].filter(f => f && /^image\//.test(f.type || 'image/'));
     if (!bilder.length) return status('ws-s1-status', 'Das war kein Bild. Bitte ein Foto wählen oder einfügen.');
     const lauf = ++begradigeLauf, n = Math.min(2, bilder.length), bereit = n === 1 ? 'Foto bereit' : '2 Fotos bereit';
-    originale = bilder.slice(0, 2); gerade = [];
+    originale = bilder.slice(0, 2); gerade = []; geradeOk = [];
+    const ek = api.$('ws-erkennen'); if (ek) delete ek.dataset.sicher;
+    if (originale.every((f, k) => schonGerade[k] === true)) {
+      gerade = originale; geradeOk = originale.map(() => true); setzeFotos(gerade);
+      return status('ws-s1-status', `${bereit}, schon begradigt.`);
+    }
     const scan = window.Scan;
     begradigeLaeuft = !!scan;
     setzeFotos(originale);
@@ -2549,9 +2636,10 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     for (let k = 0; k < n; k++) {
       status('ws-s1-status', n === 1 ? 'Seite wird begradigt …' : `Seite ${k + 1} von ${n} wird begradigt …`);
       let blob = null;
-      try { blob = await scan.begradige(originale[k]); } catch (e) { /* Foto bleibt unverändert */ }
+      if (schonGerade[k] === true) blob = originale[k];
+      else try { blob = await scan.begradige(originale[k]); } catch (e) { /* Foto bleibt unverändert */ }
       if (lauf !== begradigeLauf) return;            // inzwischen wurde ein anderes Foto gewählt
-      neu.push(blob || originale[k]); if (blob) gelungen++;
+      neu.push(blob || originale[k]); geradeOk.push(!!blob); if (blob) gelungen++;
     }
     begradigeLaeuft = false;
     gerade = gelungen ? neu : [];
@@ -2563,6 +2651,11 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     el.innerHTML = html();
     zeigeVorschau();
     zeige();
+    if (!fotos.length && st.fotos?.length) {
+      const b = st.begradigt, ja = Array.isArray(b) && b.length && b.every(x => x === true);
+      status('ws-s1-status', !Array.isArray(b) ? 'Gespeichertes Foto (vor Version 3.10, ob begradigt, ist unbekannt). „Text neu erkennen“ begradigt es erst.'
+        : ja ? 'Gespeichertes Foto, begradigt.' : 'Gespeichertes Foto, nicht begradigt. „Text neu erkennen“ begradigt es erst.');
+    }
   }
 
   // ───────── Ereignisse (nur innerhalb des Reiters wirksam)
@@ -2591,8 +2684,8 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       case 'foto-zeigen': return api.zeigeFotos(st.fotos, st.werk || 'Neue Seite');
       case 'neu':
         if (el.dataset.sicher !== '1') {
-          el.dataset.sicher = '1'; el.textContent = 'Wirklich alles verwerfen?';
-          return status('ws-neu-status', 'Erneut tippen zum Bestätigen.');
+          el.dataset.sicher = '1'; el.textContent = 'Wirklich verwerfen?';
+          return status(el.dataset.s || 'ws-neu-status', 'Erneut tippen: Text, Analyse und Foto dieser Seite werden gelöscht.');
         }
         api.loescheFotos(st.fotos);
         st = leer(); vergissFotos();
@@ -2641,7 +2734,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
     return { werk: st.werk, stelle: st.stelle, fotos: st.fotos || [], n: st.einheiten.length, fertig: st.einheiten.filter(e => e.status === 'fertig').length, text: st.einheiten[0].text };
   }
 
-  return { init, render, inArbeit, laeuft: () => analyseLaeuft };
+  return { init, render, inArbeit, laeuft: () => analyseLaeuft, fortschritt };
 })();
 
 'use strict';

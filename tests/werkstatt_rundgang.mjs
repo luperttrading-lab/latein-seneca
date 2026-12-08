@@ -56,8 +56,8 @@ await seite.addInitScript(({ SAETZE, einheiten }) => {
   fake.json = async (input, opts = {}) => {
     await new Promise(r => setTimeout(r, 30));
     if (input.includes('sokratischen Methode')) { sok.push(input); return SOK_ANTWORTEN[Math.min(sok.length - 1, 3)]; }
-    if (opts.images) {
-      aufrufe.push({ art: 'erkennen', bilder: opts.images.length });
+    if (opts.images || input.includes('Gib ausschließlich den lateinischen Text wieder')) {
+      aufrufe.push({ art: 'erkennen', bilder: opts.images?.length || 0 });
       // Einheit 1 ohne Stellenangabe – so liefert Claude Lehrbuchtexte ohne Abschnittszahlen
       return { autor: '', werk: 'De vita beata', stelle: 'Kapitel 1, Abschnitt 1', einheiten: einheiten.map((e, i) => (i === 0 ? { text: e.text } : e)), unsicher: ['inpellit'] };
     }
@@ -77,7 +77,13 @@ await seite.addInitScript(({ SAETZE, einheiten }) => {
   const docRef = pfad => ({
     id: pfad.split('/').pop(), path: pfad,
     async get() { const d = lade()[pfad]; return { id: pfad.split('/').pop(), exists: !!d, data: () => d && Object.freeze(JSON.parse(JSON.stringify(d))) }; },
-    async set(data) { if (JSON.stringify(data).length > 262144) throw { code: 'invalid_argument' }; const d = lade(); d[pfad] = JSON.parse(JSON.stringify(data)); sichere(d); schreibe.push(pfad); },
+    async set(data) {
+      if (JSON.stringify(data).length > 262144) throw { code: 'invalid_argument' };
+      const d = lade(); d[pfad] = JSON.parse(JSON.stringify(data));
+      // Test: eine früher schon begradigt gespeicherte Seite nachstellen (die App überschreibt den Stand beim Verlassen)
+      if (sessionStorage.getItem('fakeGerade') && pfad.endsWith('/werkstatt') && d[pfad].fotos?.length) d[pfad].begradigt = [true];
+      sichere(d); schreibe.push(pfad);
+    },
     async delete() { const d = lade(); delete d[pfad]; sichere(d); },
     collection: p => colRef(pfad + '/' + p),
   });
@@ -90,11 +96,30 @@ await seite.addInitScript(({ SAETZE, einheiten }) => {
   const user = { id: async () => 'u_test', isOwner: async () => true };
   const hoch = window.__assets = [], weg = window.__geloescht = [];
   const assets = {
-    upload: async (blob, o) => { const id = 'a' + Math.random().toString(36).slice(2, 12).padEnd(10, 'x'); hoch.push({ id, size: blob.size, type: o?.type }); return { id, url: '/_blob/' + id, sizeBytes: blob.size, contentType: o?.type || blob.type }; },
+    upload: async (blob, o) => {
+      const id = 'a' + Math.random().toString(36).slice(2, 12).padEnd(10, 'x'); hoch.push({ id, size: blob.size, type: o?.type });
+      // Inhalt aufheben (überlebt Neuladen), damit /_blob/<id> ihn wieder liefert
+      const url = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+      const b = JSON.parse(sessionStorage.getItem('fakeblobs') || '{}'); b[id] = url; sessionStorage.setItem('fakeblobs', JSON.stringify(b));
+      return { id, url: '/_blob/' + id, sizeBytes: blob.size, contentType: o?.type || blob.type };
+    },
     delete: async id => { weg.push(id); return { deleted: true }; },
     list: async () => ({ assets: [], usage: {} }),
   };
   window.claude = { use: async n => ({ sample: fake, db, user, assets })[n] || null };
+  // /_blob/<id> wie die Plattform: liefert das hochgeladene Bild
+  const echtesFetch = window.fetch.bind(window);
+  window.__blobGeholt = 0;
+  window.fetch = async (u, o) => {
+    const m = String(u).match(/\/_blob\/(\w+)/);
+    if (!m) return echtesFetch(u, o);
+    const d = JSON.parse(sessionStorage.getItem('fakeblobs') || '{}')[m[1]];
+    if (!d) return new Response('', { status: 404 });
+    window.__blobGeholt++; return echtesFetch(d);
+  };
+  // Bildschirm wach halten (Wake Lock) mitzählen
+  window.__wach = 0; window.__wachFrei = 0;
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { window.__wach++; const t = new EventTarget(); t.release = async () => { window.__wachFrei++; }; return t; } } });
 }, { SAETZE, einheiten });
 
 process.on('uncaughtException', async e => {
@@ -208,6 +233,41 @@ pruefe(await seite.locator('#ws-einheiten .einheit').count() === 3, 'Werkstatt: 
 pruefe(await seite.evaluate(() => window.__aufrufe[0]?.bilder) === 3, 'Werkstatt: Foto sollte in 3 Streifen gehen');
 pruefe((await seite.locator('#ws-unsicher').innerText()).includes('inpellit'), 'Werkstatt: Unsicher-Hinweis fehlt');
 pruefe(await seite.evaluate(() => window.__assets.length) === 2, 'Fotos: Bild und Vorschaubild sollten gespeichert sein');
+const werkstattStand = () => seite.evaluate(() => Object.entries(JSON.parse(sessionStorage.getItem('fakedb') || '{}')).find(([k]) => k.endsWith('/werkstatt'))?.[1]);
+await seite.waitForFunction(() => Object.entries(JSON.parse(sessionStorage.getItem('fakedb') || '{}')).some(([k, v]) => k.endsWith('/werkstatt') && v.fotos?.length), null, { timeout: 5000 }).catch(() => {});
+pruefe(JSON.stringify((await werkstattStand())?.begradigt) === '[false]', 'Fotos: Kennzeichen „nicht begradigt“ fehlt im Stand');
+
+// App geschlossen und wieder geöffnet: das gespeicherte Foto lässt sich neu erkennen – erst begradigen, dann lesen
+await seite.reload(); await geladen();
+await seite.click('[data-tab=bibliothek]'); await seite.click('.tkarte.arbeit'); await seite.waitForSelector('#ws-erkennen');
+pruefe((await seite.locator('#ws-s1-status').innerText()).includes('nicht begradigt'), 'Neu erkennen: Hinweis „nicht begradigt“ fehlt');
+if (bilder) { await seite.evaluate(() => document.getElementById('ws-erkennen').scrollIntoView({ block: 'center' })); await seite.screenshot({ path: `${bilder}/n1b-gespeichert.png` }); }
+pruefe(!(await seite.locator('#ws-erkennen').isDisabled()) && (await seite.locator('#ws-erkennen').innerText()) === 'Text neu erkennen', 'Neu erkennen: Knopf gesperrt oder falsch beschriftet');
+pruefe(await seite.locator('#ws-neu1').isVisible() && await seite.locator('#ws-neu').isVisible(), 'Verwerfen: Knöpfe fehlen bei angefangener Seite');
+await seite.evaluate(() => { const o = Scan.begradige; window.__begradigt = 0; Scan.begradige = (...a) => { window.__begradigt++; return o(...a); }; });
+await seite.click('#ws-erkennen');
+pruefe((await seite.locator('#ws-s1-status').innerText()).includes('Erneut tippen'), 'Neu erkennen: ersetzt ohne Rückfrage');
+pruefe(await seite.evaluate(() => window.__aufrufe.length) === 0, 'Neu erkennen: Claude schon beim ersten Tippen gefragt');
+await seite.click('#ws-erkennen');
+await seite.waitForFunction(() => /Einheiten erkannt\.$/.test(document.getElementById('ws-s1-status').textContent), null, { timeout: 60000 }).catch(() => fehler.push('Neu erkennen: wird nicht fertig'));
+pruefe(await seite.evaluate(() => window.__blobGeholt) === 1, 'Neu erkennen: gespeichertes Foto nicht geladen');
+pruefe(await seite.evaluate(() => window.__begradigt) === 1, 'Neu erkennen: nicht begradigtes Foto wurde nicht erst begradigt');
+pruefe(await seite.evaluate(() => window.__aufrufe.filter(a => a.art === 'erkennen').length) === 1, 'Neu erkennen: Claude nicht gefragt');
+pruefe(await seite.evaluate(() => window.__geloescht.length === 2 && window.__assets.length === 2), 'Neu erkennen: altes Foto nicht ersetzt');
+pruefe((await seite.locator('#ws-erkennen').innerText()) === 'Text neu erkennen', 'Neu erkennen: Rückfrage bleibt stehen');
+// Schon begradigt gespeichert: neu erkennen begradigt nicht noch einmal
+await seite.waitForFunction(() => Object.entries(JSON.parse(sessionStorage.getItem('fakedb') || '{}')).some(([k, v]) => k.endsWith('/werkstatt') && v.fotos?.length && v.begradigt), null, { timeout: 5000 }).catch(() => {});
+await seite.evaluate(() => { sessionStorage.setItem('fakeGerade', '1'); const d = JSON.parse(sessionStorage.getItem('fakedb')); const k = Object.keys(d).find(x => x.endsWith('/werkstatt')); d[k].begradigt = [true]; sessionStorage.setItem('fakedb', JSON.stringify(d)); });
+await seite.reload(); await geladen();
+await seite.evaluate(() => sessionStorage.removeItem('fakeGerade'));
+await seite.click('[data-tab=bibliothek]'); await seite.click('.tkarte.arbeit'); await seite.waitForSelector('#ws-erkennen');
+pruefe((await seite.locator('#ws-s1-status').innerText()) === 'Gespeichertes Foto, begradigt.', 'Neu erkennen: Hinweis „begradigt“ fehlt');
+await seite.evaluate(() => { const o = Scan.begradige; window.__begradigt = 0; Scan.begradige = (...a) => { window.__begradigt++; return o(...a); }; });
+await seite.click('#ws-erkennen'); await seite.click('#ws-erkennen');
+await seite.waitForFunction(() => /Einheiten erkannt\.$/.test(document.getElementById('ws-s1-status').textContent), null, { timeout: 60000 }).catch(() => fehler.push('Neu erkennen (begradigt): wird nicht fertig'));
+pruefe(await seite.evaluate(() => window.__begradigt) === 0, 'Neu erkennen: schon begradigtes Foto noch einmal begradigt');
+pruefe(await seite.locator('#ws-original').isHidden(), 'Neu erkennen: Umschalter ohne Original sichtbar');
+pruefe(JSON.stringify((await werkstattStand())?.begradigt) === '[true]', 'Neu erkennen: Kennzeichen „begradigt“ verloren');
 if (bilder) await seite.screenshot({ path: `${bilder}/n1-pruefen.png` });
 // Angefangene Seite steht als Karte in der Bibliothek
 await seite.click('[data-tab=bibliothek]');
@@ -216,7 +276,27 @@ pruefe((await seite.locator('.tkarte.arbeit img').getAttribute('src') || '').sta
 await seite.click('.tkarte.arbeit');
 await seite.waitForSelector('#ws-analysieren');
 
-// Analyse mit einer Nachbesserung
+// Fortschritt statt Inhalt: Prefixe eines echten Satzes aus daten.js, erwartete Werte aus dem Datenmodell gezählt
+{
+  const s = SAETZE[0], voll = JSON.stringify(s), nW = s.w.filter(x => x.t).length;
+  const vorW = '{"id":"s1","ref":"1","thema":"x","w":[';
+  const fall = [
+    ['{"id":"s1","ref":"1","thema":"x"', 'beginnt'],
+    [vorW + s.w.slice(0, 4).map(x => JSON.stringify(x)).join(','), `Wörter ${s.w.slice(0, 4).filter(x => x.t).length} von ${nW}`],
+    [voll.slice(0, voll.indexOf('"schritte"')), 'Gliederung'],
+    [voll.slice(0, voll.indexOf('"merke"')), 'Lernschritt ' + s.schritte.length],
+    [voll.slice(0, voll.indexOf('"woertlich"')), 'Merkregeln'],
+    [voll, 'Übersetzung'],
+  ];
+  for (const [text, soll] of fall) {
+    const ist = await seite.evaluate(([t, n]) => Werkstatt.fortschritt(t, n), [text, nW]);
+    pruefe(ist === soll, `Fortschritt: „${soll}“ erwartet, „${ist}“ bekommen`);
+    pruefe(!/[a-z]{4,}/.test(ist.replace(/^(Wörter|von|beginnt|Gliederung|Lernschritt|Merkregeln|Übersetzung)\b|\b(Wörter|von)\b/g, '')), 'Fortschritt: verrät Inhalt: ' + ist);
+  }
+}
+
+// Analyse mit einer Nachbesserung; Bildschirm bleibt währenddessen an
+await seite.evaluate(() => { window.__wachHinweis = ''; new MutationObserver(() => { const h = document.getElementById('ws-wach'); if (h && !h.hidden) window.__wachHinweis = h.textContent; }).observe(document.body, { subtree: true, attributes: true, childList: true }); });
 await seite.click('#ws-analysieren');
 await seite.waitForFunction(() => !document.getElementById('ws-s4').classList.contains('zu'), null, { timeout: 20000 });
 const aufrufe = await seite.evaluate(() => window.__aufrufe);
@@ -224,6 +304,9 @@ pruefe(aufrufe.some(a => a.n === 2 && a.nachbesserung && a.cache === false), 'We
 pruefe(aufrufe.some(a => a.n === 3 && a.nachbesserung && a.stil), 'Werkstatt: Vorab-Übersetzung in Einheit 3 löst keine Nachbesserung aus');
 pruefe(aufrufe.filter(a => a.art === 'analyse').length === 5, 'Werkstatt: 3 Analysen + 2 Nachbesserungen erwartet');
 pruefe((await seite.locator('#ws-ergebnis').innerText()).includes('3 Sätze'), 'Werkstatt: Ergebnis nicht bereit');
+pruefe(await seite.evaluate(() => window.__wach === 1 && window.__wachFrei === 1), 'Wach halten: Sperre nicht angefordert oder nicht freigegeben');
+pruefe((await seite.evaluate(() => window.__wachHinweis)).includes('Bildschirm bleibt an'), 'Wach halten: Hinweis fehlt');
+pruefe(await seite.locator('#ws-wach').isHidden(), 'Wach halten: Hinweis bleibt nach der Analyse stehen');
 if (bilder) await seite.screenshot({ path: `${bilder}/n2-fertig.png`, fullPage: true });
 
 // Werkstatt-Stand überlebt Neuladen (Konto) – erst warten, bis der Stand geschrieben ist
@@ -303,6 +386,22 @@ pruefe(await seite.locator('.regal .tkarte').count() === 1, 'App: Text nicht ent
 pruefe(await seite.evaluate(() => window.__geloescht.length) === 2, 'App: Fotos des Textes nicht gelöscht');
 pruefe(await seite.evaluate(() => !Object.keys(JSON.parse(sessionStorage.getItem('fakedb'))).some(k => k.includes('/texte/') && !k.endsWith('/seneca-probe'))), 'App: Textdokument nicht aus dem Konto gelöscht');
 if (FASSUNG === 'latein') { await seite.waitForTimeout(200); pruefe((await pakete()).length === 1, 'Pakete: beim Entfernen nicht gelöscht'); }
+
+// Seite verwerfen (Knopf oben in Schritt 1): erst Rückfrage, dann ist alles weg
+await neueSeite();
+pruefe(await seite.locator('#ws-erkennen').count() === 1, 'Verwerfen: Werkstatt nicht offen');
+pruefe(await seite.locator('#ws-neu1').isHidden() && await seite.locator('#ws-neu').isHidden(), 'Verwerfen: Knöpfe bei leerer Seite sichtbar');
+await seite.locator('#ws-s1 details summary').click();
+await seite.fill('#ws-rohtext', 'Vivere, Gallio frater, omnes beate volunt.');
+await seite.click('#ws-erkennen');
+await seite.waitForSelector('#ws-einheiten .einheit');
+await seite.click('#ws-neu1');
+pruefe((await seite.locator('#ws-s1-status').innerText()).includes('Erneut tippen'), 'Verwerfen: keine Rückfrage');
+pruefe(await seite.locator('#ws-einheiten .einheit').count() === 3, 'Verwerfen: schon beim ersten Tippen verworfen');
+await seite.click('#ws-neu1');
+await seite.waitForFunction(() => !document.querySelector('#ws-einheiten .einheit'));
+await seite.click('[data-tab=bibliothek]');
+pruefe(await seite.locator('.tkarte.arbeit').count() === 0, 'Verwerfen: Seite steht noch in der Bibliothek');
 
 // Dunkelmodus
 await seite.emulateMedia({ colorScheme: 'dark' });

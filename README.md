@@ -17,6 +17,23 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **3.10 – Werkstatt (Entscheidung des Nutzers 08.12.2026):**
+  - *Begradigt-Kennzeichen:* Mit dem Foto wird gespeichert, ob es begradigt ist (`st.begradigt`, je Foto true/false).
+    Öffnet man eine angefangene Seite wieder, sagt Schritt 1 „Gespeichertes Foto, begradigt“ bzw. „nicht begradigt“
+    (Seiten von vor 3.10: „unbekannt“).
+  - *Text neu erkennen mit dem gespeicherten Foto:* Ohne neues Foto holt der Knopf das gespeicherte Foto (2000 px,
+    `/_blob/<id>`), begradigt es erst, wenn es noch nicht begradigt ist, und liest es dann. Ersetzt er schon erkannten Text
+    und analysierte Sätze, fragt er erst („Wirklich neu erkennen?“, zweites Tippen).
+  - *Seite verwerfen:* früher „Neue Seite beginnen“ ganz unten; jetzt auch in Schritt 1, nur sichtbar, wenn es etwas zu
+    verwerfen gibt, mit Rückfrage. Löscht Text, Analyse und Foto.
+  - *Bildschirm bleibt an* während der Analyse (Wake Lock, nach Rückkehr in die App neu angefordert). Echte
+    Hintergrundarbeit geht nicht: iOS hält die Seite an, sobald das Handy sperrt oder die App wechselt; fertige Sätze
+    bleiben. Erlaubt der Browser die Sperre nicht, steht der Hinweis auf „Automatische Sperre → Nie“ da.
+  - *Fortschritt statt Zeichenzahl:* „schreibt · Wörter 7 von 18 / Gliederung / Lernschritt 3 / Merkregeln /
+    Übersetzung“ (`Werkstatt.fortschritt`), erkannt an den Feldnamen im Datenstrom. Den Inhalt zeigt die App bewusst
+    nicht: Er wäre die Lösung des Satzes.
+  - Tests: `tests/werkstatt_rundgang.mjs` (Neuladen → gespeichertes Foto neu erkennen, mit und ohne Begradigen; Rückfrage;
+    Verwerfen; Wake Lock; Fortschritt an einem echten Satz aus daten.js mit Erwartungen aus dem Datenmodell).
 - **Keine Vorab-Übersetzung (seit 3.9, Entscheidung des Nutzers 07.12.2026):** Bis zum Schritt „Übersetzen“ übersetzen
   Fragen, Tipps, Optionen und Erklärungen nichts aus dem Satz ins Deutsche; gefragt wird grammatisch und mit den
   lateinischen Wörtern. Erlaubt: Muster mit Auslassung („so …, dass“) und kurze Wortbedeutungen. Vokabeln schlägt man
