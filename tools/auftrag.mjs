@@ -113,12 +113,18 @@ if (befehl === 'paket') {
   const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', Buffer.from(a.ck, 'base64'), iv);
   const daten = Buffer.concat([c.update(JSON.stringify(text), 'utf8'), c.final(), c.getAuthTag()]);
   const eintrag = { salz: h.salz, iv: iv.toString('base64'), daten: daten.toString('base64'), kiv: h.kiv, k: h.k, auftrag: a.id };
+  // Marke der Seite (von der App, hängt am Passwort): dieselbe Seite noch einmal abgeschickt ersetzt den alten Eintrag
+  const marke = typeof a.marke === 'string' && B64.test(a.marke) && a.marke.length >= 12 ? a.marke : '';
+  if (marke) eintrag.marke = marke;
   const datei = a.probe ? join(dir, 'probe.enc.json') : ziel;
   let paket = { v: 1, verfahren: 'PBKDF2-SHA-256 600000 → AES-GCM-256', eintraege: [] };
   if (existsSync(datei)) { try { const p = JSON.parse(readFileSync(datei, 'utf8')); if (Array.isArray(p.eintraege)) paket = p; } catch (_) { ende(1, 'NICHT FERTIG: ' + datei + ' ist kein gültiges Paket.'); } }
-  paket.eintraege = paket.eintraege.filter(e => e.auftrag !== a.id).concat(eintrag);
+  const vorher = paket.eintraege.length;
+  paket.eintraege = paket.eintraege.filter(e => e.auftrag !== a.id && !(marke && e.marke === marke));
+  const ersetzt = vorher - paket.eintraege.length;
+  paket.eintraege.push(eintrag);
   writeFileSync(datei, JSON.stringify(paket) + '\n');
-  console.log(`ok: „${titel}“, ${saetze.length} Sätze, ${(daten.length / 1024).toFixed(0)} KB verschlüsselt → ${datei} (${paket.eintraege.length} Einträge)`);
+  console.log(`ok: „${titel}“, ${saetze.length} Sätze, ${(daten.length / 1024).toFixed(0)} KB verschlüsselt → ${datei} (${paket.eintraege.length} Einträge${ersetzt ? `, ${ersetzt} älterer Eintrag derselben Seite ersetzt` : ''})`);
   if (a.probe) console.log('PROBE: nichts committen, nichts pushen. Nur den Weg prüfen: im Ordner von Latein-satz `git push --dry-run origin HEAD:main` – das Ergebnis im Abschluss nennen.');
   process.exit(0);
 }

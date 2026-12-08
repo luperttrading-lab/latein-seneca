@@ -1,6 +1,7 @@
 // Artefakt-Fassung (claude.ai): Foto → Text prüfen → Analyse (Claude nachgebaut) → in die Bibliothek →
 // übersetzen → Stand im Konto (db nachgebaut) → Neuladen → Text entfernen.
 // Aufruf: node tools/baue_artefakt.mjs && node tests/werkstatt_rundgang.mjs [bildordner]
+import { createHmac, pbkdf2Sync } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -415,7 +416,23 @@ const voraus = ruf ? Date.parse(ruf.input.run_once_at) - Date.now() : 0;
 pruefe(ruf && ruf.server === 'Claude Code Remote' && ruf.tool === 'update_trigger' && ruf.input.trigger_id === 'trig_test' && Object.keys(ruf.input).length === 2
   && /^\d{4}-\d\d-\d\dT\d\d:\d\d:00Z$/.test(ruf.input.run_once_at) && voraus > 50000 && voraus < 135000, 'Hintergrund: Claude Code nicht (richtig) angestoßen');
 pruefe(await seite.locator('.tkarte.arbeit:not(.hgkarte)').count() === 0, 'Hintergrund: Werkstatt nicht geleert');
-pruefe((await seite.locator('.hgkarte').innerText()).includes('startet in ein bis zwei Minuten'), 'Hintergrund: Karte ohne Stand');
+// Die Karte nennt die Startzeit und zählt herunter; der Auftrag trägt dieselbe Startzeit wie der Anstoß
+pruefe(/Start um \d\d:\d\d Uhr · noch \d+ (s|min)/.test(await seite.locator('.hgkarte .tstand').innerText()), 'Hintergrund: Karte ohne Startzeit: ' + await seite.locator('.hgkarte .tstand').innerText());
+pruefe(ruf && auftrag.start === Date.parse(ruf.input.run_once_at), 'Hintergrund: Startzeit im Auftrag passt nicht zum Anstoß');
+{ const t1 = await seite.locator('.hgkarte .tstand').innerText(); await seite.waitForTimeout(2200);
+  pruefe(t1 !== await seite.locator('.hgkarte .tstand').innerText() || / min$/.test(t1), 'Hintergrund: Sekunden bis zum Start zählen nicht herunter'); }
+// Marke der Seite: unabhängig nachgerechnet (node:crypto) – PBKDF2 mit eigenem Salz-Vorsatz, HMAC über die Buchstaben
+{
+  const buchst = [auftrag.werk, ...auftrag.einheiten.map(e => e.text)].join(' ').toLowerCase().normalize('NFD').split('').filter(z => z >= 'a' && z <= 'z').join('');
+  const soll = createHmac('sha256', pbkdf2Sync(PW, 'marke|' + auftrag.huelle.salz, 600000, 32, 'sha256')).update(buchst).digest().subarray(0, 12).toString('base64');
+  pruefe(auftrag.marke === soll, 'Hintergrund: Marke der Seite fehlt oder falsch');
+}
+// Leiste: In jedem anderen Reiter steht der Auftrag unter dem Kopf; ein Tipp führt zur Karte
+await seite.click('[data-tab=methode]');
+pruefe(await seite.locator('#hgleiste').isVisible() && /Im Hintergrund: De vita beata · Start um/.test(await seite.locator('#hgleiste').innerText()), 'Leiste: fehlt außerhalb der Bibliothek: ' + await seite.locator('#hgleiste').innerText().catch(() => '–'));
+if (bilder) await seite.screenshot({ path: `${bilder}/h1a-leiste.png` });
+await seite.click('#hgleiste');
+pruefe(await seite.locator('.hgkarte').count() === 1 && !(await seite.locator('#hgleiste').isVisible()), 'Leiste: Tipp führt nicht zur Karte (oder Leiste bleibt in der Bibliothek stehen)');
 // Der Zufallsschlüssel des Auftrags steckt, mit dem Passwort verschlüsselt, in der Hülle (unabhängig mit node:crypto geöffnet)
 pruefe(Buffer.from(auftrag.ck, 'base64').length === 32 && oeffneHuelleNode(auftrag.huelle, PW).equals(Buffer.from(auftrag.ck, 'base64')), 'Hintergrund: Hülle passt nicht zum Schlüssel');
 pruefe(!JSON.stringify(auftrag).includes(PW), 'Hintergrund: Passwort steht im Auftrag');
@@ -436,12 +453,18 @@ pruefe(!JSON.stringify(auftrag).includes(PW), 'Hintergrund: Passwort steht im Au
   const blick = async () => { await seite.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await seite.waitForTimeout(500); };
   const lage = () => seite.locator('.hgkarte .tstand').innerText();
   await setze({ status: 'laeuft', seit: Date.now() - 6 * 60000 }); await blick();
-  pruefe((await lage()) === '3 Sätze · wird analysiert · seit 6 min' && await seite.locator('.hgkarte .tbalken i').evaluate(b => b.style.width === '0%'), 'Fortschritt: laufender Auftrag ohne Dauer: ' + await lage());
+  pruefe((await lage()) === '3 Sätze · Sitzung arbeitet · seit 6 min' && await seite.locator('.hgkarte .tbalken i').evaluate(b => b.style.width === '10%'), 'Fortschritt: laufender Auftrag ohne Dauer: ' + await lage());
   await seite.evaluate(() => { window.__marke = document.querySelector('.hgkarte'); });
   await setze({ geschafft: 2, puls: Date.now() - 30000 }); await blick();
   pruefe((await lage()) === '2 von 3 Sätzen fertig · seit 6 min', 'Fortschritt: Zahl fehlt: ' + await lage());
   pruefe(await seite.evaluate(() => window.__marke === document.querySelector('.hgkarte') && document.querySelector('.hgkarte .tbalken i').style.width === '67%' && !document.querySelector('.hgkarte .tbalken').hidden), 'Fortschritt: Balken falsch oder Karte neu gezeichnet');
   if (bilder) await seite.screenshot({ path: `${bilder}/h1b-fortschritt.png` });
+  await seite.click('[data-tab=methode]');
+  pruefe(/2 von 3 Sätzen fertig/.test(await seite.locator('#hgleiste').innerText()) && await seite.locator('#hgleiste .tbalken i').evaluate(b => b.style.width === '67%'), 'Leiste: Fortschritt fehlt: ' + await seite.locator('#hgleiste').innerText());
+  await seite.click('[data-tab=bibliothek]');
+  await setze({ geschafft: 3, puls: Date.now() - 5000 }); await blick();
+  pruefe((await lage()) === '3 von 3 Sätzen fertig · wird verschlüsselt und hochgeladen', 'Fortschritt: letzter Abschnitt fehlt: ' + await lage());
+  await setze({ geschafft: 2, puls: Date.now() - 30000 }); await blick();
   pruefe(await seite.locator('.hgkarte [data-act=auftrag-anstossen]').count() === 0, 'Fortschritt: laufender Auftrag bietet „Nochmal anstoßen“');
   // hängend: mit Lebenszeichen nach 15 Minuten Stille; ohne Lebenszeichen erst nach 10 Minuten + 3 je Satz (hier 19)
   await setze({ seit: Date.now() - 30 * 60000, puls: Date.now() - 16 * 60000 }); await blick();
@@ -482,6 +505,17 @@ pruefe(!JSON.stringify(auftrag).includes(PW), 'Hintergrund: Passwort steht im Au
   pruefe(falsch, 'Werkzeug: falsches Passwort öffnet das Paket');
   lauf(`paket ${dir} ${ziel}`);
   pruefe(JSON.parse(readFileSync(ziel, 'utf8')).eintraege.length === 2, 'Werkzeug: zweiter Lauf legt die Lektion doppelt ab');
+  // Dieselbe Seite noch einmal abgeschickt (neue Kennung, gleiche Marke): ersetzt den alten Eintrag; andere Marke kommt dazu
+  const nochmal = (id, marke) => {
+    writeFileSync(liste, JSON.stringify([{ id, data: { ...auftrag, id, marke }, version: 1 }]));
+    lauf(`plan ${liste} ${ordner}`);
+    SAETZE.forEach((s, i) => writeFileSync(join(ordner, id, `satz-${i + 1}.json`), JSON.stringify(s)));
+    return lauf(`paket ${join(ordner, id)} ${ziel}`);
+  };
+  const aus2 = nochmal('zweiter-auftrag', auftrag.marke), p2 = JSON.parse(readFileSync(ziel, 'utf8'));
+  pruefe(aus2.includes('ersetzt') && p2.eintraege.length === 2 && p2.eintraege.some(x => x.auftrag === 'zweiter-auftrag' && x.marke === auftrag.marke) && !p2.eintraege.some(x => x.auftrag === auftragId), 'Werkzeug: gleiche Seite ersetzt den alten Eintrag nicht: ' + aus2.slice(0, 200));
+  nochmal('dritter-auftrag', 'QUJDREVGR0hJSktM');
+  pruefe(JSON.parse(readFileSync(ziel, 'utf8')).eintraege.length === 3, 'Werkzeug: andere Seite hat einen Eintrag verdrängt');
 }
 // Auftrag läuft in einer anderen Sitzung: plan lässt ihn liegen; hängt er (über 25 Minuten), nimmt plan ihn wieder
 {

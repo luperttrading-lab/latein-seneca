@@ -473,3 +473,10 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .tkarte .btn2.klein { border-color: color-mix(in srgb, var(--leise) 60%, transparent); font-weight: 600; }
 .tkarte.arbeit { gap: 12px; }
 .hgkarte .tbalken[hidden] { display: none; }
+
+/* Leiste unter dem Kopf: laufender Hintergrund-Auftrag, in jedem Reiter sichtbar */
+#hgleiste { display: block; width: 100%; padding: 8px 16px 9px; border: 0; border-bottom: 1px solid var(--linie); background: color-mix(in srgb, var(--o) 10%, var(--karte)); color: inherit; font: inherit; font-size: .86rem; text-align: left; cursor: pointer; }
+#hgleiste[hidden] { display: none; }
+#hgleiste .hgtext { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hgleiste .tbalken { display: block; margin-top: 5px; }
+.hgkarte .tbalken i, #hgleiste .tbalken i { transition: width .6s ease; }

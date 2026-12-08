@@ -17,6 +17,22 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **3.16 – Fortschritt in jedem Reiter, gleiche Seite ersetzt in der Datei die alte (Rückmeldung des Nutzers
+  08.12.2026).** Befund zum Doppel, von der Arbeitssitzung bestätigt: zwei Aufträge (22:10 und 22:34 Uhr), der erste
+  im Konto gelöscht; Löschen im Konto nimmt den Eintrag nicht aus `lektionen.enc.json`, und `paket` ersetzte nur
+  Einträge mit gleicher Auftragskennung. Neu: Die App gibt jedem Auftrag eine `marke` mit (HMAC über Titel und
+  lateinische Buchstaben, Schlüssel per PBKDF2 aus dem Passwort mit eigenem Salz-Vorsatz – ohne Passwort sagt sie
+  nichts über den Text); `paket` schreibt sie in den Eintrag und ersetzt ältere Einträge mit derselben Marke.
+  Gleich heißt: gleicher Titel, gleiche Buchstaben (Satzzeichen, Leerraum, Groß/Klein egal) – auch in der Web App.
+  Einträge von vor 3.16 haben keine Marke und werden nicht ersetzt. Der verwaiste Eintrag des ersten Auftrags ist
+  von Hand aus der Datei genommen. Fortschritt: Die Karte hatte seit 3.14 einen Balken, der Nutzer hat ihn aber nie
+  laufen sehen (erster Lauf mit alter Anweisung, zweiter übernahm alle Sätze auf einmal). Jetzt: Startzeit im
+  Auftrag (`start`), Karte zählt bis dahin herunter („Start um 22:36 Uhr · noch 48 s“), dann „Sitzung startet
+  gerade“, „Sitzung arbeitet“, „5 von 14 Sätzen“, „wird verschlüsselt und hochgeladen“; ein Balken über alles;
+  Blick ins Konto alle 10 s statt 45 s; eine Leiste unter dem Kopf zeigt dasselbe in allen anderen Reitern (Tipp
+  führt zur Karte). Offen: Die Satzzahlen hängen weiter daran, dass die Arbeitssitzung `geschafft` einträgt – ein
+  frischer Lauf mit 14 Sätzen ist damit noch nicht beobachtet. Test: `FASSUNG=latein node
+  tests/werkstatt_rundgang.mjs` (der Aufruf ohne `FASSUNG` prüft nur die Seneca-Fassung, ohne Hintergrund-Teil).
 - **3.15 – Dieselbe Seite nur einmal, Entferntes bleibt weg (Bild des Nutzers 08.12.2026: Lektion 18 stand doppelt
   in der Web App).** Ursache: dieselbe Seite zweimal abgeschickt (zwei Aufträge, zwei Kennungen); die Web App
   erkannte Gleiches nur an der Kennung. Jetzt gilt beim Holen: gleicher Titel und gleicher lateinischer Wortlaut =

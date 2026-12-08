@@ -678,6 +678,7 @@ function render() {
   else if (stand.tab === 'bibliothek' || !TEXT) renderBibliothek();
   else renderText();
   verlinkeBegriffe($('haupt'));
+  if (auftraege.length || $('hgleiste')) frischeLeiste();
 }
 
 // ───────────────────────────── Erklär-Verzeichnis: Fachbegriffe (begriffe.js) antippbar machen
@@ -1198,31 +1199,43 @@ async function entschluessle(e, passwort) {
 // Anstoß: Die geplante Aufgabe ist an die feste Arbeitssitzung gebunden (nur die darf nach Latein-satz pushen). Die
 // App stellt ihren Einmal-Start auf die übernächste volle Minute. Ein direktes Auslösen (fire_trigger) taugt nicht:
 // es erzeugt eine frische Sitzung ohne Schreibrecht (gemessen 08.12.2026).
-const HG = { server: 'Claude Code Remote', werkzeug: 'update_trigger', takt: 45000 };
-const hgStart = () => new Date(Math.ceil((Date.now() + 70000) / 60000) * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
-let mcp = null, auftraege = [], hgTimer = null, hgLaedt = false;
+const HG = { server: 'Claude Code Remote', werkzeug: 'update_trigger', takt: 10000 };
+const hgStart = () => Math.ceil((Date.now() + 70000) / 60000) * 60000;   // Millisekunden, volle Minute
+let mcp = null, auftraege = [], hgTimer = null, hgLaedt = false, hgUhr = null;
+// Marke der Seite: gleicher Titel und gleicher Wortlaut geben dieselbe Marke. Die Sitzung ersetzt damit in der Datei
+// den alten Eintrag derselben Seite, statt einen zweiten anzulegen. Die Marke steht offen in der Datei; sie hängt am
+// Passwort (PBKDF2, eigener Salz-Vorsatz), verrät also ohne Passwort nichts über den Text.
+async function seitenMarke(auftrag) {
+  const kod = new TextEncoder();
+  const roh = await crypto.subtle.importKey('raw', kod.encode(zugang.passwort), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: kod.encode('marke|' + zugang.salz), iterations: PAKET.runden }, roh, 256);
+  const k = await crypto.subtle.importKey('raw', bits, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const text = nurBuchstaben([auftrag.werk, ...auftrag.einheiten.map(e => e.text)].join(' '));
+  return nachB64(new Uint8Array(await crypto.subtle.sign('HMAC', k, kod.encode(text))).slice(0, 12));
+}
 const auftragsSammlung = () => db.collection(`data/users/${uid}/bibliothek/auftraege`);
 
 async function sendeAuftrag(auftrag) {
   const ck = crypto.getRandomValues(new Uint8Array(32)), kiv = crypto.getRandomValues(new Uint8Array(12));
   const k = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: kiv }, await schluessel(zugang.passwort, zugang.salz), ck);
-  const dok = { ...auftrag, status: 'wartet', erstellt: Date.now(), ck: nachB64(ck), huelle: { salz: zugang.salz, kiv: nachB64(kiv), k: nachB64(k) } };
+  const start = hgStart();
+  const dok = { ...auftrag, status: 'wartet', erstellt: Date.now(), start, marke: await seitenMarke(auftrag), ck: nachB64(ck), huelle: { salz: zugang.salz, kiv: nachB64(kiv), k: nachB64(k) } };
   await auftragsSammlung().doc(auftrag.id).set(dok);
   auftraege.push({ ...dok, id: auftrag.id });
-  const panne = await stosseAn(auftrag.id);
+  const panne = await stosseAn(auftrag.id, start);
   planeAuftragsblick();
   return panne ? 'Auftrag gespeichert. ' + panne
     : `„${auftrag.werk || 'Neue Seite'}“ wird im Hintergrund analysiert. Du kannst die App schließen – die Lektion kommt von selbst in die Web App.`;
 }
 // Startet die Claude-Code-Sitzung über die geplante Aufgabe. Liefert '' oder einen Satz, was nicht ging.
-async function stosseAn(id) {
+async function stosseAn(id, start = hgStart()) {
   const rest = ' Tippe in der Bibliothek auf „Nochmal anstoßen“ oder schreib in Claude Code „Aufträge abarbeiten“.';
   let trigger = null;
   try { const s = await db.doc(`data/users/${uid}/hintergrund`).get(); trigger = s.exists ? s.data().trigger : null; } catch (_) {}
   if (!trigger) return 'Die geplante Aufgabe ist noch nicht eingerichtet.' + rest;
   if (!mcp) mcp = await use('mcp');
   if (!mcp) return 'Diese Ansicht darf Claude Code nicht anstoßen.' + rest;
-  try { await mcp.callTool(HG.server, HG.werkzeug, { trigger_id: trigger, run_once_at: hgStart() }); return ''; }
+  try { await mcp.callTool(HG.server, HG.werkzeug, { trigger_id: trigger, run_once_at: new Date(start).toISOString().replace(/\.\d+Z$/, 'Z') }); return ''; }
   catch (e) {
     const c = e?.code || '';
     if (c === 'approval_required' || c === 'not_in_manifest' || c === 'consent_required' || c === 'not_granted') return 'Die Erlaubnis für Claude Code fehlt noch.' + rest;
@@ -1237,20 +1250,29 @@ async function ladeAuftraege() {
   try {
     const q = await auftragsSammlung().get();
     const bild = l => JSON.stringify(l.map(a => [a.id, a.status, a.fehler, auftragsStand(a).haengt]));
-    const vorher = bild(auftraege);
+    const vorher = bild(auftraege), gesehen = new Map(auftraege.map(a => [a.id, a.gesehen]));
     auftraege = q.docs.map(d => ({ ...klon(d.data()), id: d.id })).filter(a => !a.probe).sort((a, b) => (a.erstellt || 0) - (b.erstellt || 0));
     if (vorher !== bild(auftraege)) {
       const neuFertig = auftraege.filter(a => a.status === 'fertig' && !JSON.parse(vorher).some(v => v[0] === a.id && v[1] === 'fertig'));
       if (stand.tab === 'bibliothek') render();
+      if (JSON.parse(vorher).length) for (const a of neuFertig) a.gesehen = Date.now();
       if (neuFertig.length && JSON.parse(vorher).length) showInfo(`„${neuFertig[0].werk || 'Neue Seite'}“ ist fertig und liegt in der Web App.`, 6);
-    } else frischeKarten();
+    }
+    for (const a of auftraege) a.gesehen ||= gesehen.get(a.id);
+    frischeKarten();
   } catch (_) { /* nächster Blick */ }
   hgLaedt = false;
   planeAuftragsblick();
 }
 function planeAuftragsblick() {
   clearTimeout(hgTimer);
-  if (auftraege.some(a => a.status !== 'fertig' && a.status !== 'fehler')) hgTimer = setTimeout(() => { if (document.visibilityState === 'visible') ladeAuftraege(); else planeAuftragsblick(); }, HG.takt);
+  const offen = auftraege.some(a => a.status !== 'fertig' && a.status !== 'fehler');
+  // die Uhr zählt nur an Ort und Stelle (Sekunden bis zum Start, Minuten); das Konto fragt der Takt darunter
+  if (offen && !hgUhr) hgUhr = setInterval(() => {
+    frischeKarten();
+    if (!auftraege.some(a => a.status === 'wartet' || a.status === 'laeuft' || (a.gesehen && Date.now() - a.gesehen < 120000))) { clearInterval(hgUhr); hgUhr = null; }
+  }, 1000);
+  if (offen) hgTimer = setTimeout(() => { if (document.visibilityState === 'visible') ladeAuftraege(); else planeAuftragsblick(); }, HG.takt);
 }
 // Karte wegnehmen: bei fertigen nur aufräumen (die Lektion liegt in der Web App), sonst den Auftrag verwerfen
 async function verwirfAuftrag(id) {
@@ -1266,26 +1288,53 @@ async function verwirfAuftrag(id) {
 // Minuten Stille – dieselbe Regel wie in tools/auftrag.mjs (plan).
 function auftragsStand(a) {
   const n = a.einheiten?.length || 0, jetzt = Date.now(), fertig = a.status === 'fertig';
-  const alt = jetzt - (a.seit || a.erstellt || 0) > 360000;
   const still = jetzt - Math.max(a.puls || 0, a.seit || 0);
   const haengt = a.status === 'laeuft' && still > (a.puls ? 900000 : 600000 + 180000 * n);
   const g = Math.min(n, Math.max(0, a.geschafft | 0)), min = Math.max(0, Math.round((jetzt - (a.seit || jetzt)) / 60000));
   const seit = min < 1 ? 'eben gestartet' : `seit ${min} min`;
+  // wartend: bis zur Startzeit zählt die Karte herunter; danach braucht die Sitzung noch bis zu einer Minute
+  const bis = (a.start || 0) - jetzt, ab = a.start || a.seit || a.erstellt || 0, alt = a.status === 'wartet' && jetzt - ab > (a.start ? 240000 : 360000);
+  const uhr = a.start ? new Date(a.start).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
   const lage = fertig ? `${n} Sätze · fertig ✓ – liegt in der Web App`
     : a.status === 'fehler' ? 'Nicht fertig geworden' + (a.fehler ? ': ' + a.fehler : '')
     : haengt ? `${g} von ${n} Sätzen fertig · seit ${Math.round(still / 60000)} min kein Lebenszeichen`
-    : a.status === 'laeuft' ? (a.puls || g ? `${g} von ${n} Sätzen fertig · ${seit}` : `${n} Sätze · wird analysiert · ${seit}`)
-    : alt ? `${n} Sätze · wartet noch auf den Start` : `${n} Sätze · abgeschickt – startet in ein bis zwei Minuten`;
-  return { lage, anteil: a.status === 'laeuft' && n ? Math.round(100 * g / n) : null, haengt, alt, fertig };
+    : a.status === 'laeuft' ? (g >= n && n ? `${n} von ${n} Sätzen fertig · wird verschlüsselt und hochgeladen`
+      : a.puls || g ? `${g} von ${n} Sätzen fertig · ${seit}` : `${n} Sätze · Sitzung arbeitet · ${seit}`)
+    : alt ? `${n} Sätze · wartet noch auf den Start`
+    : bis > 0 ? `${n} Sätze · Start um ${uhr} Uhr · noch ${bis >= 90000 ? Math.round(bis / 60000) + ' min' : Math.ceil(bis / 1000) + ' s'}`
+    : a.start ? `${n} Sätze · Sitzung startet gerade …` : `${n} Sätze · abgeschickt – startet in ein bis zwei Minuten`;
+  // ein Balken über alles: Warten bis 8 %, Sätze 10 bis 95 %, Hochladen 95 %
+  const anteil = fertig ? 100 : a.status === 'fehler' ? null
+    : a.status === 'laeuft' ? (n ? Math.round(10 + 85 * g / n) : 10)
+    : a.start ? Math.round(8 * Math.min(1, Math.max(0, 1 - bis / 130000))) : 0;
+  return { lage, anteil, haengt, alt, fertig };
 }
 // Karten an Ort und Stelle auffrischen (Minuten, Fortschritt) – ohne die Bibliothek neu zu zeichnen
 function frischeKarten() {
   for (const a of auftraege) {
     const k = document.querySelector(`.hgkarte[data-auftrag="${CSS.escape(a.id)}"]`); if (!k) continue;
-    const { lage, anteil } = auftragsStand(a), b = k.querySelector('.tbalken');
-    k.querySelector('.tstand').textContent = lage;
+    const { lage, anteil } = auftragsStand(a), b = k.querySelector('.tbalken'), t = k.querySelector('.tstand');
+    if (t.textContent !== lage) t.textContent = lage;
     if (b) { b.hidden = anteil == null; b.firstElementChild.style.width = (anteil || 0) + '%'; }
   }
+  frischeLeiste();
+}
+// Leiste unter dem Kopf: der laufende Auftrag ist in jedem Reiter zu sehen, nicht nur in der Bibliothek.
+// Ein Tipp führt zur Karte. Zwei Minuten nach „fertig“ verschwindet sie.
+function frischeLeiste() {
+  let l = $('hgleiste');
+  const a = stand.tab === 'bibliothek' ? null
+    : auftraege.find(x => x.status === 'wartet' || x.status === 'laeuft') || auftraege.find(x => x.gesehen && Date.now() - x.gesehen < 120000);
+  if (!a) { if (l) l.hidden = true; return; }
+  if (!l) {
+    l = document.createElement('button'); l.id = 'hgleiste'; l.type = 'button'; l.dataset.tab = 'bibliothek';
+    l.innerHTML = '<span class="hgtext"></span><span class="tbalken"><i></i></span>';
+    document.querySelector('.kopf').after(l);
+  }
+  const { lage, anteil } = auftragsStand(a), text = `Im Hintergrund: ${a.werk || 'Neue Seite'} · ${lage.replace(/^\d+ Sätze · /, '')}`;
+  if (l.firstElementChild.textContent !== text) l.firstElementChild.textContent = text;
+  l.lastElementChild.firstElementChild.style.width = (anteil || 0) + '%';
+  l.hidden = false;
 }
 function auftragsKarte(a) {
   const { lage, anteil, haengt, alt, fertig } = auftragsStand(a);
@@ -1353,7 +1402,8 @@ const ENTFERNT = VORSATZ + 'entfernt';
 const entfernte = () => { try { return JSON.parse(localStorage.getItem(ENTFERNT) || '[]'); } catch (_) { return []; } };
 const merkeEntfernt = ids => { try { localStorage.setItem(ENTFERNT, JSON.stringify([...new Set(ids)].slice(-300))); } catch (_) {} };
 // Gleiche Lektion = gleicher Titel und gleicher lateinischer Wortlaut, egal aus welchem Auftrag sie stammt
-const abdruck = t => [t.titel, ...t.saetze.map(s => s.w.map(x => x.t).join(' '))].join('|').toLowerCase().replace(/\s+/g, ' ');
+const nurBuchstaben = z => String(z).toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
+const abdruck = t => nurBuchstaben([t.titel, ...t.saetze.map(s => s.w.map(x => x.t).join(' '))].join(' '));
 // Dieselbe Seite zweimal abgeschickt: die unberührte Fassung geht, angefangene bleiben beide
 function raeumeDoppelte() {
   const erst = new Map(); let weg = 0;
@@ -1525,9 +1575,9 @@ document.addEventListener('click', e => {
     case 'auftrag-anstossen': {
       const id = el.dataset.id; el.disabled = true;
       // zurück auf „wartet“, sonst überspringt die Sitzung einen gescheiterten oder hängenden Auftrag
-      const a = auftraege.find(x => x.id === id), neu = a && a.status !== 'wartet' ? { ...a, status: 'wartet', seit: Date.now() } : null;
-      if (neu) { delete neu.id; delete neu.fehler; Object.assign(a, { status: 'wartet', seit: neu.seit, fehler: undefined }); }
-      return (neu ? auftragsSammlung().doc(id).set(neu).catch(() => {}) : Promise.resolve()).then(() => stosseAn(id)).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet in ein bis zwei Minuten.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
+      const start = hgStart(), a = auftraege.find(x => x.id === id), neu = a ? { ...a, status: 'wartet', seit: Date.now(), start } : null;
+      if (neu) { delete neu.id; delete neu.fehler; Object.assign(a, { status: 'wartet', seit: neu.seit, start, fehler: undefined }); }
+      return (neu ? auftragsSammlung().doc(id).set(neu).catch(() => {}) : Promise.resolve()).then(() => stosseAn(id, start)).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet in ein bis zwei Minuten.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
     }
     case 'auftrag-weg':
       if (el.dataset.sicher !== '1') return schaerfe(el, 'Wirklich verwerfen?');
