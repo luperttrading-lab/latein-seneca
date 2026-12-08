@@ -84,7 +84,7 @@ Antworte nur mit JSON in dieser Form:
   // Vorhandenen Text ersetzen nur nach zweitem Tippen
   function erstBestaetigen(knopf) {
     if (!st.einheiten.length || knopf?.dataset.sicher === '1') return false;
-    if (knopf) { knopf.dataset.sicher = '1'; knopf.textContent = 'Wirklich neu erkennen?'; }
+    if (knopf) { knopf.dataset.alt = knopf.textContent; knopf.dataset.sicher = '1'; knopf.textContent = 'Wirklich neu erkennen?'; knopf.classList.add('scharf'); }
     status('ws-s1-status', 'Erneut tippen: Der erkannte Text dieser Seite und alle analysierten Sätze werden ersetzt.');
     return true;
   }
@@ -557,7 +557,7 @@ Prüfe jede Form im Zusammenhang der ganzen Seite. Antworte nur mit dem JSON-Obj
       case 'foto-zeigen': return api.zeigeFotos(st.fotos, st.werk || 'Neue Seite');
       case 'neu':
         if (el.dataset.sicher !== '1') {
-          el.dataset.sicher = '1'; el.textContent = 'Wirklich verwerfen?';
+          el.dataset.alt = el.textContent; el.dataset.sicher = '1'; el.textContent = 'Wirklich verwerfen?'; el.classList.add('scharf');
           return status(el.dataset.s || 'ws-neu-status', 'Erneut tippen: Text, Analyse und Foto dieser Seite werden gelöscht.');
         }
         api.loescheFotos(st.fotos);

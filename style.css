@@ -466,3 +466,10 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 .tkarte.hgkarte { cursor: default; }
 .hgkarte .knoepfe { margin-top: 6px; gap: 6px; }
 .hgwahl { margin: 4px 0 10px; }
+
+/* Zweiter Tipp nötig: der Knopf wird deutlich (rot gefüllt), bis man ihn tippt oder daneben tippt */
+.btn.scharf, .btn2.scharf, .vweg.scharf, .vweg2.scharf { background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 700; }
+/* Knöpfe auf den Karten der Bibliothek als Knöpfe erkennbar */
+.tkarte .btn2.klein { border-color: color-mix(in srgb, var(--leise) 60%, transparent); font-weight: 600; }
+.tkarte.arbeit { gap: 12px; }
+.hgkarte .tbalken[hidden] { display: none; }

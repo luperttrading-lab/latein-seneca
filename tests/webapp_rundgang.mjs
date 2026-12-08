@@ -174,6 +174,18 @@ try {
   pruefe((await p.locator('.mitte').innerText()).includes('Satz 1 von 2'), 'Offline: Übersetzen geht nicht');
   await kontext.setOffline(false);
 
+  // 6b) Alles entfernt: die Anleitung nennt den Hintergrund-Weg, und keine alte Meldung („… sind schon da“) bleibt stehen
+  await p.click('[data-tab=bibliothek]');
+  await p.click('[data-act=holen]');
+  await p.waitForFunction(() => document.getElementById('hol-status')?.textContent.includes('schon da'), null, { timeout: 15000 });
+  await p.click('[data-act=bearbeiten]');
+  for (let i = 0; i < 4; i++) { const k = karten().first().locator('[data-act=text-weg]'); await k.click(); await k.click(); }
+  await p.waitForSelector('.willkommen');
+  const leerText = await p.locator('.willkommen').innerText();
+  pruefe(await p.locator('#hol-status').count() === 0, 'Leer nach Entfernen: alte Meldung steht noch da: ' + (await p.locator('#hol-status').innerText().catch(() => '')));
+  pruefe(leerText.includes('Ohne Kontrolle starten') && !leerText.includes('Lektionen rüber'), 'Leer: Anleitung nennt den Hintergrund-Weg nicht');
+  await foto('w6-leer');
+
   // 7) Die Seneca-Web-App sieht nur ihre eigene Seite, nichts von den Lektionen
   await p.goto(wurzelUrl); await p.waitForSelector('#latein .wort');
   await p.click('[data-tab=bibliothek]');

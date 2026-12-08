@@ -45,7 +45,9 @@ if (befehl === 'plan') {
   // Offen ist, was wartet – und was seit über 25 Minuten „läuft“ (die Sitzung dazu ist dann weg). Was gerade läuft,
   // gehört einer anderen Sitzung; Gescheitertes stößt der Nutzer in der App neu an (dann steht es wieder auf „wartet“).
   const alle = zeilen(quelle).filter(d => ID.test(d.id) && gueltig(d.data)), jetzt = Date.now();
-  const frei = a => !a.status || a.status === 'wartet' || (a.status === 'laeuft' && jetzt - (a.seit || 0) > 1500000);
+  // hängend: mit Lebenszeichen (puls) nach 15 Minuten Stille, ohne erst nach 10 Minuten + 3 je Satz – wie in app.js
+  const still = a => jetzt - Math.max(a.puls || 0, a.seit || 0) > (a.puls ? 900000 : 600000 + 180000 * a.einheiten.length);
+  const frei = a => !a.status || a.status === 'wartet' || (a.status === 'laeuft' && still(a));
   const offen = alle.filter(d => frei(d.data));
   for (const d of alle) if (d.data.status === 'laeuft' && !frei(d.data)) console.log(`Übersprungen: ${d.id} läuft schon in einer anderen Sitzung.`);
   if (!offen.length) ende(0, 'Kein wartender Auftrag.');
@@ -73,7 +75,12 @@ if (befehl === 'pruefe') {
   if (satz === null) ende(1, `FEHLER: ${join(dir, `satz-${n}.json`)} fehlt.`);
   if (satz === 'kein JSON') ende(1, `FEHLER: satz-${n}.json ist kein gültiges JSON – nur das JSON-Objekt in die Datei schreiben.`);
   const { fehler, stil } = W.pruefe(seite, n - 1, satz);
-  if (!fehler.length && !stil.length) ende(0, `ok: Satz ${n} besteht die Prüfung.`);
+  if (!fehler.length && !stil.length) {
+    // Fortschritt für die Karte in der App: wie viele Sätze liegen geprüft vor
+    const g = seite.einheiten.filter((e, i) => { const x = liesSatz(dir, i + 1); return x && x !== 'kein JSON' && !W.pruefe(seite, i, x).fehler.length; }).length;
+    ende(0, `ok: Satz ${n} besteht die Prüfung.\nFortschritt ${g} von ${seite.einheiten.length}: im Auftragsdokument eintragen (update/merge) – {"geschafft": ${g}, "puls": ${Date.now()}} – ` +
+      'im selben Zug wie der nächste Werkzeugaufruf, nicht als eigener Schritt. Scheitert das an der Version: weglassen, weiterarbeiten.');
+  }
   const alle = [...fehler, ...stil].slice(0, 15);
   writeFileSync(join(dir, `korrektur-${n}.txt`), W.prompt(seite, n - 1, { fehler: alle, satz }));
   console.log(`${fehler.length ? 'FEHLER' : 'STIL'}: Satz ${n}`);

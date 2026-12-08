@@ -17,6 +17,16 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **3.14 – Fortschritt im Hintergrund, deutlicher Lösch-Knopf (Rückmeldung des Nutzers 08.12.2026 nach dem ersten
+  echten Auftrag):** Die Arbeitssitzung trägt nach jedem geprüften Satz `geschafft` und `puls` (Zeitpunkt) ins
+  Auftragsdokument ein – `tools/auftrag.mjs pruefe` nennt die Zahlen. Die Karte zeigt „5 von 14 Sätzen fertig · seit
+  6 min“ mit Balken und frischt sich alle 45 Sekunden an Ort und Stelle auf. Hängend gilt ein Lauf mit Lebenszeichen
+  nach 15 Minuten Stille, ohne erst nach 10 Minuten + 3 je Satz (vorher starr 25 Minuten – zu kurz für lange Seiten,
+  „Nochmal anstoßen“ hätte einen zweiten Lauf gestartet). Knöpfe, die erst beim zweiten Tipp löschen, werden nach dem
+  ersten Tipp rot gefüllt; ein Tipp daneben nimmt das zurück (gilt auch in der Werkstatt). Web-App: Die Anleitung bei
+  leerer Bibliothek nennt den Hintergrund-Weg statt „Lektionen rüber“, und nach dem Entfernen bleibt keine alte Meldung
+  („Alle Lektionen sind schon da.“) stehen. Erster echter Auftrag: Der Knopf in der App startet die Arbeitssitzung
+  (14 Sätze, Status „läuft“ nach gut einer Minute).
 - **3.12 – Analyse im Hintergrund (Wunsch des Nutzers 08.12.2026: „Bild einscannen, auf Start drücken, fertig“):**
   In „Latein Satz für Satz“ (claude.ai) gibt es zwei neue Knöpfe: „Ohne Kontrolle starten“ (Schritt 1: Text erkennen und
   sofort abschicken) und „Im Hintergrund fertig machen“ (Schritt 2: nach dem Prüfen abschicken). Die App legt die Seite

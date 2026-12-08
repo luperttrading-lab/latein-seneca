@@ -848,10 +848,9 @@ function renderOffline() {
       <div class="holen"><button class="btn2 klein" data-act="holen">Lektionen holen</button>${holStatus ? `<span class="leise fklein" id="hol-status">${esc(holStatus)}</span>` : ''}</div>
       <button class="btn2 klein bearb" data-act="bearbeiten">${bearbeiten ? 'Fertig' : 'Lektionen entfernen …'}</button>`
     : `<div class="karte willkommen"><h2>Noch keine Lektion</h2>
-        <ol class="wege"><li>In <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> eine Seite aus einem Foto erstellen.</li>
-          <li>Dort in der Bibliothek unter „Offline-App“ ein <b>Passwort festlegen</b>.</li>
-          <li>Claude Code schreiben: <b>„Lektionen rüber“</b>.</li>
-          <li>Hier einmal dasselbe Passwort eingeben. Danach kommen neue Lektionen beim Öffnen von selbst.</li></ol>
+        <ol class="wege"><li>In <a href="${ARTEFAKT}" target="_blank" rel="noopener">Latein Satz für Satz in claude.ai</a> einmal in der Bibliothek unter „Offline-App“ ein <b>Passwort festlegen</b>.</li>
+          <li>Dort eine Seite fotografieren und <b>„Ohne Kontrolle starten“</b> tippen (oder erst den Text prüfen, dann „Im Hintergrund fertig machen“).</li>
+          <li>Hier einmal dasselbe Passwort eingeben. Die fertige Lektion kommt nach der Nachricht aufs Handy von selbst – auch jede weitere.</li></ol>
         <button class="btn voll" data-act="passwort">Passwort eingeben und Lektionen holen</button>
         ${holStatus ? `<p class="rueck" id="hol-status" style="margin-top:10px">${esc(holStatus)}</p>` : ''}
         <button class="btn2 voll" data-act="lektion-einfuegen" style="margin-top:8px">Lektion aus der Zwischenablage einfügen</button>
@@ -1148,6 +1147,7 @@ function entferneText(id) {
   if (kannPakete()) { pakete().doc(id).delete().catch(() => {}); if (zugang) paketZahl = Math.max(0, paketZahl - 1); }
   loescheFotos(t.fotos);
   delete stand.zuletzt[id];
+  holStatus = '';   // sonst steht „Alle Lektionen sind schon da.“ noch unter der leeren Bibliothek
   ALLE.splice(ALLE.indexOf(t), 1);
   for (const s of t.saetze) for (const feld of ['fort', 'ueb', 'haken', 'alle', 'modus', 'dialog']) delete stand[feld][s.id];
   delete stand.pos[id];
@@ -1233,14 +1233,14 @@ async function ladeAuftraege() {
   hgLaedt = true;
   try {
     const q = await auftragsSammlung().get();
-    const bild = l => JSON.stringify(l.map(a => [a.id, a.status, a.fehler]));
+    const bild = l => JSON.stringify(l.map(a => [a.id, a.status, a.fehler, auftragsStand(a).haengt]));
     const vorher = bild(auftraege);
     auftraege = q.docs.map(d => ({ ...klon(d.data()), id: d.id })).filter(a => !a.probe).sort((a, b) => (a.erstellt || 0) - (b.erstellt || 0));
     if (vorher !== bild(auftraege)) {
       const neuFertig = auftraege.filter(a => a.status === 'fertig' && !JSON.parse(vorher).some(v => v[0] === a.id && v[1] === 'fertig'));
       if (stand.tab === 'bibliothek') render();
       if (neuFertig.length && JSON.parse(vorher).length) showInfo(`„${neuFertig[0].werk || 'Neue Seite'}“ ist fertig und liegt in der Web App.`, 6);
-    }
+    } else frischeKarten();
   } catch (_) { /* nächster Blick */ }
   hgLaedt = false;
   planeAuftragsblick();
@@ -1258,20 +1258,41 @@ async function verwirfAuftrag(id) {
   auftraege = auftraege.filter(x => x.id !== id);
   render();
 }
+// Stand eines Auftrags in Worten. Die Arbeitssitzung trägt nach jedem geprüften Satz „geschafft“ und „puls“ (Zeitpunkt)
+// ein. Ohne Lebenszeichen gilt ein Lauf erst spät als hängend (10 Minuten + 3 je Satz), mit Lebenszeichen nach 15
+// Minuten Stille – dieselbe Regel wie in tools/auftrag.mjs (plan).
+function auftragsStand(a) {
+  const n = a.einheiten?.length || 0, jetzt = Date.now(), fertig = a.status === 'fertig';
+  const alt = jetzt - (a.seit || a.erstellt || 0) > 360000;
+  const still = jetzt - Math.max(a.puls || 0, a.seit || 0);
+  const haengt = a.status === 'laeuft' && still > (a.puls ? 900000 : 600000 + 180000 * n);
+  const g = Math.min(n, Math.max(0, a.geschafft | 0)), min = Math.max(0, Math.round((jetzt - (a.seit || jetzt)) / 60000));
+  const seit = min < 1 ? 'eben gestartet' : `seit ${min} min`;
+  const lage = fertig ? `${n} Sätze · fertig ✓ – liegt in der Web App`
+    : a.status === 'fehler' ? 'Nicht fertig geworden' + (a.fehler ? ': ' + a.fehler : '')
+    : haengt ? `${g} von ${n} Sätzen fertig · seit ${Math.round(still / 60000)} min kein Lebenszeichen`
+    : a.status === 'laeuft' ? (a.puls || g ? `${g} von ${n} Sätzen fertig · ${seit}` : `${n} Sätze · wird analysiert · ${seit}`)
+    : alt ? `${n} Sätze · wartet noch auf den Start` : `${n} Sätze · abgeschickt – startet in ein bis zwei Minuten`;
+  return { lage, anteil: a.status === 'laeuft' && n ? Math.round(100 * g / n) : null, haengt, alt, fertig };
+}
+// Karten an Ort und Stelle auffrischen (Minuten, Fortschritt) – ohne die Bibliothek neu zu zeichnen
+function frischeKarten() {
+  for (const a of auftraege) {
+    const k = document.querySelector(`.hgkarte[data-auftrag="${CSS.escape(a.id)}"]`); if (!k) continue;
+    const { lage, anteil } = auftragsStand(a), b = k.querySelector('.tbalken');
+    k.querySelector('.tstand').textContent = lage;
+    if (b) { b.hidden = anteil == null; b.firstElementChild.style.width = (anteil || 0) + '%'; }
+  }
+}
 function auftragsKarte(a) {
-  const dauer = Date.now() - (a.seit || a.erstellt || 0), alt = dauer > 360000, fertig = a.status === 'fertig';
-  const haengt = a.status === 'laeuft' && dauer > 1500000;   // 25 Minuten ohne Ergebnis: die Sitzung ist wohl weg
-  const lage = fertig ? 'fertig ✓ – liegt in der Web App'
-    : a.status === 'fehler' ? 'nicht fertig geworden' + (a.fehler ? ': ' + a.fehler : '')
-    : haengt ? 'seit über 25 Minuten ohne Ergebnis'
-    : a.status === 'laeuft' ? 'wird gerade analysiert – du kannst die App schließen'
-    : alt ? 'wartet noch auf den Start' : 'abgeschickt – startet in ein bis zwei Minuten';
+  const { lage, anteil, haengt, alt, fertig } = auftragsStand(a);
   const anstossen = a.status === 'fehler' || haengt || (a.status === 'wartet' && alt);
   return `<div class="tkarte arbeit hgkarte${fertig ? ' fertig' : ''}" data-auftrag="${esc(a.id)}">
       <span class="tbild">${bildHtml(a.fotos, (a.einheiten?.[0]?.text || '').split(' ')[0])}</span>
       <span class="tinfo"><span class="tmarke">Im Hintergrund</span><span class="ttitel">${esc(a.werk || 'Neue Seite')}</span>
         <span class="tunter">${esc(a.stelle || '')}</span>
-        <span class="tstand">${a.einheiten?.length || 0} Sätze · ${esc(lage)}</span>
+        <span class="tstand">${esc(lage)}</span>
+        <span class="tbalken"${anteil == null ? ' hidden' : ''}><i style="width:${anteil || 0}%"></i></span>
         <span class="knoepfe">${fertig ? `<a class="btn2 klein" href="${WEBAPP}" target="_blank" rel="noopener">Web App öffnen</a>` : ''}
           ${anstossen ? `<button class="btn2 klein" data-act="auftrag-anstossen" data-id="${esc(a.id)}" type="button">Nochmal anstoßen</button>` : ''}
           <button class="btn2 klein" data-act="auftrag-weg" data-id="${esc(a.id)}"${fertig ? ' data-sicher="1"' : ''} type="button">${fertig ? 'Ausblenden' : 'Verwerfen'}</button></span></span></div>`;
@@ -1417,6 +1438,11 @@ function zumText() {
   if (el && el.getBoundingClientRect().top < 60) window.scrollTo({ top: el.offsetTop - 70, behavior: 'smooth' });
 }
 
+// Knöpfe, die erst beim zweiten Tipp löschen: Der erste Tipp macht sie „scharf“ (deutlich rot, neue Aufschrift).
+// Ein Tipp irgendwo daneben nimmt das zurück. Gilt auch für die Knöpfe der Werkstatt.
+function schaerfe(el, frage) { el.dataset.alt = el.textContent; el.dataset.sicher = '1'; el.textContent = frage; el.classList.add('scharf'); }
+function entschaerfe(el) { el.textContent = el.dataset.alt; delete el.dataset.alt; delete el.dataset.sicher; el.classList.remove('scharf', 'warnen'); }
+document.addEventListener('click', e => { for (const k of document.querySelectorAll('[data-alt]')) if (!k.contains(e.target)) entschaerfe(k); }, true);
 document.addEventListener('click', e => {
   if (langGedrueckt) { langGedrueckt = false; return; }   // der Klick, der ein langes Drücken abschließt, zählt nicht
   const el = e.target.closest('[data-act], [data-i], [data-tab]');
@@ -1452,7 +1478,7 @@ document.addEventListener('click', e => {
     case 'bild-zoom': return el.classList.toggle('gross');
     case 'text-weg':
       // Zweistufig: erst nachfragen, dann entfernen (confirm() gibt es in Web-Apps nicht zuverlässig)
-      if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Wirklich entfernen?'; el.classList.add('warnen'); return; }
+      if (el.dataset.sicher !== '1') { schaerfe(el, 'Wirklich entfernen?'); el.classList.add('warnen'); return; }
       entferneText(el.dataset.id); if (!ALLE.length) bearbeiten = false; return render();
     case 'importieren': {
       const fehler = uebernimm($('import-feld').value);
@@ -1470,7 +1496,7 @@ document.addEventListener('click', e => {
       return (neu ? auftragsSammlung().doc(id).set(neu).catch(() => {}) : Promise.resolve()).then(() => stosseAn(id)).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet in ein bis zwei Minuten.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
     }
     case 'auftrag-weg':
-      if (el.dataset.sicher !== '1') { el.dataset.sicher = '1'; el.textContent = 'Wirklich verwerfen?'; return; }
+      if (el.dataset.sicher !== '1') return schaerfe(el, 'Wirklich verwerfen?');
       return verwirfAuftrag(el.dataset.id);
     case 'zugang-speichern': return speichereZugang();
     case 'holen': holStatus = 'Hole Lektionen …'; render(); return holeLektionen(true);

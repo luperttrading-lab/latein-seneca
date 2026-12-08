@@ -419,6 +419,39 @@ pruefe((await seite.locator('.hgkarte').innerText()).includes('startet in ein bi
 // Der Zufallsschlüssel des Auftrags steckt, mit dem Passwort verschlüsselt, in der Hülle (unabhängig mit node:crypto geöffnet)
 pruefe(Buffer.from(auftrag.ck, 'base64').length === 32 && oeffneHuelleNode(auftrag.huelle, PW).equals(Buffer.from(auftrag.ck, 'base64')), 'Hintergrund: Hülle passt nicht zum Schlüssel');
 pruefe(!JSON.stringify(auftrag).includes(PW), 'Hintergrund: Passwort steht im Auftrag');
+// Verwerfen: Der erste Tipp macht den Knopf deutlich (rot gefüllt); ein Tipp daneben nimmt das zurück, der Auftrag bleibt
+{
+  const kn = seite.locator('.hgkarte [data-act=auftrag-weg]');
+  await kn.click();
+  pruefe(await kn.innerText() === 'Wirklich verwerfen?' && await kn.evaluate(k => k.classList.contains('scharf') && getComputedStyle(k).backgroundColor === 'rgb(179, 38, 30)'), 'Verwerfen: zweiter Tipp nicht deutlich');
+  await seite.click('.bibkopf h2');
+  pruefe(await kn.innerText() === 'Verwerfen' && await kn.evaluate(k => !k.classList.contains('scharf') && !k.dataset.sicher), 'Verwerfen: Tipp daneben nimmt die Frage nicht zurück');
+  await kn.click(); await seite.click('.hgkarte .ttitel'); await kn.click();   // scharf – daneben – wieder nur scharf
+  pruefe((await auftragsDoks()).length === 1 && await kn.innerText() === 'Wirklich verwerfen?', 'Verwerfen: nach Tipp daneben reicht ein Tipp zum Löschen');
+  await seite.click('.bibkopf h2');
+}
+// Fortschritt: Die Sitzung meldet „läuft“ und geprüfte Sätze; die Karte zeigt es beim nächsten Blick, ohne neu zu zeichnen
+{
+  const setze = f => seite.evaluate(([p, f]) => { const d = JSON.parse(sessionStorage.getItem('fakedb')); Object.assign(d[p], f); sessionStorage.setItem('fakedb', JSON.stringify(d)); }, [auftragPfad, f]);
+  const blick = async () => { await seite.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await seite.waitForTimeout(500); };
+  const lage = () => seite.locator('.hgkarte .tstand').innerText();
+  await setze({ status: 'laeuft', seit: Date.now() - 6 * 60000 }); await blick();
+  pruefe((await lage()) === '3 Sätze · wird analysiert · seit 6 min' && await seite.locator('.hgkarte .tbalken i').evaluate(b => b.style.width === '0%'), 'Fortschritt: laufender Auftrag ohne Dauer: ' + await lage());
+  await seite.evaluate(() => { window.__marke = document.querySelector('.hgkarte'); });
+  await setze({ geschafft: 2, puls: Date.now() - 30000 }); await blick();
+  pruefe((await lage()) === '2 von 3 Sätzen fertig · seit 6 min', 'Fortschritt: Zahl fehlt: ' + await lage());
+  pruefe(await seite.evaluate(() => window.__marke === document.querySelector('.hgkarte') && document.querySelector('.hgkarte .tbalken i').style.width === '67%' && !document.querySelector('.hgkarte .tbalken').hidden), 'Fortschritt: Balken falsch oder Karte neu gezeichnet');
+  if (bilder) await seite.screenshot({ path: `${bilder}/h1b-fortschritt.png` });
+  pruefe(await seite.locator('.hgkarte [data-act=auftrag-anstossen]').count() === 0, 'Fortschritt: laufender Auftrag bietet „Nochmal anstoßen“');
+  // hängend: mit Lebenszeichen nach 15 Minuten Stille; ohne Lebenszeichen erst nach 10 Minuten + 3 je Satz (hier 19)
+  await setze({ seit: Date.now() - 30 * 60000, puls: Date.now() - 16 * 60000 }); await blick();
+  pruefe((await lage()).includes('seit 16 min kein Lebenszeichen') && await seite.locator('.hgkarte [data-act=auftrag-anstossen]').count() === 1, 'Fortschritt: Stille nach Lebenszeichen nicht erkannt: ' + await lage());
+  await setze({ puls: 0, geschafft: 0, seit: Date.now() - 18 * 60000 }); await blick();
+  pruefe(!(await lage()).includes('Lebenszeichen') && await seite.locator('.hgkarte [data-act=auftrag-anstossen]').count() === 0, 'Fortschritt: Lauf ohne Lebenszeichen zu früh als hängend gemeldet');
+  await setze({ seit: Date.now() - 20 * 60000 }); await blick();
+  pruefe((await lage()).includes('kein Lebenszeichen'), 'Fortschritt: Lauf ohne Lebenszeichen nie als hängend gemeldet');
+  await setze({ status: 'wartet', seit: 0, puls: 0, geschafft: 0 }); await blick();
+}
 // Die Claude-Code-Sitzung nachgestellt, mit dem echten Werkzeug: plan → Sätze → pruefe → paket
 {
   const ordner = mkdtempSync(join(tmpdir(), 'auftrag-')), liste = join(ordner, 'liste.json'), ziel = join(ordner, 'lektionen.enc.json');
@@ -431,6 +464,10 @@ pruefe(!JSON.stringify(auftrag).includes(PW), 'Hintergrund: Passwort steht im Au
   writeFileSync(join(dir, 'satz-2.json'), JSON.stringify(halb));
   pruefe(lauf(`pruefe ${dir} 2`).startsWith('EXIT 1') && readFileSync(join(dir, 'korrektur-2.txt'), 'utf8').includes('hatte Fehler:'), 'Werkzeug: unvollständiger Satz nicht abgelehnt');
   pruefe(lauf(`paket ${dir} ${ziel}`).includes('NICHT FERTIG'), 'Werkzeug: Paket trotz fehlender Sätze');
+  // Fortschritt zählt nur Sätze, die geprüft vorliegen: Satz 1 gut, Satz 2 noch unvollständig → 1 von 3
+  writeFileSync(join(dir, 'satz-1.json'), JSON.stringify(SAETZE[0]));
+  const aus1 = lauf(`pruefe ${dir} 1`);
+  pruefe(aus1.startsWith('ok') && aus1.includes('Fortschritt 1 von 3') && /\{"geschafft": 1, "puls": \d{13}\}/.test(aus1), 'Werkzeug: Fortschritt nach dem ersten Satz fehlt: ' + aus1.slice(0, 160));
   SAETZE.forEach((s, i) => writeFileSync(join(dir, `satz-${i + 1}.json`), JSON.stringify(s)));
   for (const n of [1, 2, 3]) pruefe(lauf(`pruefe ${dir} ${n}`).startsWith('ok'), `Werkzeug: Satz ${n} besteht die Prüfung nicht`);
   writeFileSync(ziel, JSON.stringify({ v: 1, eintraege: [{ salz: 'AAAA', iv: 'AAAA', daten: 'x'.repeat(50) }] }));   // vorhandene Lektion bleibt

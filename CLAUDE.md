@@ -58,7 +58,9 @@ Werkzeug für Artefakt-Daten nehmen (ArtifactData).
 4. Je Satz `n`: die Anweisung in `/tmp/auftrag/<auftrag>/prompt-<n>.txt` ausführen, das Ergebnis als reines
    JSON-Objekt nach `/tmp/auftrag/<auftrag>/satz-<n>.json` schreiben, dann
    `node tools/auftrag.mjs pruefe /tmp/auftrag/<auftrag> <n>`. Bei `FEHLER` nach `korrektur-<n>.txt` nachbessern
-   (höchstens zwei Mal), bei `STIL` ein Mal. Mehrere Sätze gleichzeitig über Unteragenten (je Satz einer, höchstens
+   (höchstens zwei Mal), bei `STIL` ein Mal. Nach jedem `ok` nennt das Werkzeug den Fortschritt: ihn im Dokument
+   `P/<auftrag>` eintragen (`{"geschafft": <n>, "puls": <Millisekunden>}`), im selben Zug wie der nächste Aufruf –
+   die App zeigt daran „5 von 14 Sätzen fertig“ und erkennt hängende Läufe. Mehrere Sätze gleichzeitig über Unteragenten (je Satz einer, höchstens
    vier gleichzeitig, jeder macht Schritt 4 für seinen Satz ganz); ohne Unteragenten nacheinander selbst.
 5. `node tools/auftrag.mjs paket /tmp/auftrag/<auftrag> ../Latein-satz/lektionen.enc.json`.
    Vorher in Latein-satz `git fetch origin main && git checkout -B main origin/main` (frischer Stand).
