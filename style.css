@@ -480,3 +480,4 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 #hgleiste .hgtext { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hgleiste .tbalken { display: block; margin-top: 5px; }
 .hgkarte .tbalken i, #hgleiste .tbalken i { transition: width .6s ease; }
+.hgkarte .hgwas { display: block; margin-top: 2px; }

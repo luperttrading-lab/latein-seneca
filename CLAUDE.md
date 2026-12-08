@@ -64,6 +64,8 @@ Werkzeug für Artefakt-Daten nehmen (ArtifactData).
    vier gleichzeitig, jeder macht Schritt 4 für seinen Satz ganz); ohne Unteragenten nacheinander selbst.
 5. `node tools/auftrag.mjs paket /tmp/auftrag/<auftrag> ../Latein-satz/lektionen.enc.json`.
    Vorher in Latein-satz `git fetch origin main && git checkout -B main origin/main` (frischer Stand).
+   Vorher auch das Dokument `P/<auftrag>` noch einmal lesen: Gibt es es nicht mehr, hat der Nutzer den Auftrag
+   verworfen – dann nichts packen, nichts pushen, keine Nachricht.
    Bei „ok“: in Latein-satz committen („Lektion aus Hintergrund-Auftrag“), auf `main` pushen und prüfen, dass die
    Datei unter Pages ankommt. Lehnt GitHub den Push ab (eine andere Sitzung war schneller): `git fetch origin main &&
    git reset --hard origin/main`, den Befehl `paket` wiederholen, committen, pushen – höchstens drei Mal.

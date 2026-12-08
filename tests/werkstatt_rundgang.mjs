@@ -440,11 +440,11 @@ pruefe(!JSON.stringify(auftrag).includes(PW), 'Hintergrund: Passwort steht im Au
 {
   const kn = seite.locator('.hgkarte [data-act=auftrag-weg]');
   await kn.click();
-  pruefe(await kn.innerText() === 'Wirklich verwerfen?' && await kn.evaluate(k => k.classList.contains('scharf') && getComputedStyle(k).backgroundColor === 'rgb(179, 38, 30)'), 'Verwerfen: zweiter Tipp nicht deutlich');
+  pruefe(await kn.innerText() === 'Auftrag und Foto löschen?' && await kn.evaluate(k => k.classList.contains('scharf') && getComputedStyle(k).backgroundColor === 'rgb(179, 38, 30)'), 'Verwerfen: zweiter Tipp nicht deutlich');
   await seite.click('.bibkopf h2');
   pruefe(await kn.innerText() === 'Verwerfen' && await kn.evaluate(k => !k.classList.contains('scharf') && !k.dataset.sicher), 'Verwerfen: Tipp daneben nimmt die Frage nicht zurück');
   await kn.click(); await seite.click('.hgkarte .ttitel'); await kn.click();   // scharf – daneben – wieder nur scharf
-  pruefe((await auftragsDoks()).length === 1 && await kn.innerText() === 'Wirklich verwerfen?', 'Verwerfen: nach Tipp daneben reicht ein Tipp zum Löschen');
+  pruefe((await auftragsDoks()).length === 1 && await kn.innerText() === 'Auftrag und Foto löschen?', 'Verwerfen: nach Tipp daneben reicht ein Tipp zum Löschen');
   await seite.click('.bibkopf h2');
 }
 // Fortschritt: Die Sitzung meldet „läuft“ und geprüfte Sätze; die Karte zeigt es beim nächsten Blick, ohne neu zu zeichnen
@@ -542,9 +542,17 @@ await seite.click('[data-tab=bibliothek]');
 await seite.waitForSelector('.hgkarte.fertig', { timeout: 10000 }).catch(() => fehler.push('Hintergrund: fertiger Auftrag wird nicht angezeigt'));
 pruefe((await seite.locator('.hgkarte').innerText()).includes('liegt in der Web App'), 'Hintergrund: Karte sagt nicht, wo die Lektion liegt');
 if (bilder) await seite.screenshot({ path: `${bilder}/h2-fertig.png` });
-await seite.click('.hgkarte [data-act=auftrag-weg]');
+// Die fertige Karte bleibt als Liste „In der Web App“ stehen. Löschen braucht zwei Tipps und sagt, was geht und was bleibt
+{
+  const karte = seite.locator('.hgkarte'), kn = karte.locator('[data-act=auftrag-weg]');
+  pruefe((await karte.locator('.tmarke').innerText()).toLowerCase() === 'in der web app' && await kn.innerText() === 'Karte löschen', 'Fertig: Karte nicht als „In der Web App“ beschriftet: ' + await kn.innerText());
+  pruefe((await karte.locator('.hgwas').innerText()).includes('Die Lektion bleibt in der Web App'), 'Fertig: Hinweis fehlt, was Löschen bewirkt');
+  await kn.click();
+  pruefe(await kn.innerText() === 'Karte und Foto löschen?' && (await auftragsDoks()).length === 1, 'Fertig: erster Tipp löscht schon (oder fragt nicht deutlich)');
+  await kn.click();
+}
 await seite.waitForFunction(() => !document.querySelector('.hgkarte'));
-pruefe((await auftragsDoks()).length === 0, 'Hintergrund: Auftrag nach „Ausblenden“ noch im Konto');
+pruefe((await auftragsDoks()).length === 0, 'Hintergrund: Auftrag nach „Karte löschen“ noch im Konto');
 // Ohne Kontrolle: ein Knopf – erkennen und gleich abschicken
 await neueSeite();
 await seite.locator('#ws-s1 details summary').click();

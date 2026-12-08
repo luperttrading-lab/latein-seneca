@@ -17,6 +17,15 @@ nur in der Fassung „Seneca übersetzen“.
 - **Offline üben (seit 3.2):** In „Latein Satz für Satz“ (claude.ai) an einer Seite „Offline-App“ → „Kopieren“, in der
   Offline-App „Lektion einfügen“. Übertragen wird der analysierte Text (etwa 7 kB je Satz), keine Fotos, kein Fortschritt; mehrere
   Seiten auf einmal gehen über „Alle … eigenen Seiten kopieren“. Schon vorhandene Seiten werden übersprungen.
+- **3.17 – Löschen sagt, was es tut; fertige Hintergrund-Lektionen bleiben als Liste stehen (Rückmeldung des Nutzers
+  08.12.2026: „Ausblenden“ getippt, Seite samt Foto war weg).** Bis 3.16 löschte „Ausblenden“ beim ersten Tipp den
+  Auftrag und das Foto im Konto. Jetzt: Fertige Karten heißen „In der Web App“, stehen hinter den laufenden und
+  bleiben, bis der Nutzer sie löscht – sie sind die Liste dessen, was in der Web App liegt. Knopf „Karte löschen“,
+  zweiter Tipp „Karte und Foto löschen?“, darunter steht dauerhaft: nur Karte und Foto gehen, die Lektion bleibt in
+  der Web App. Bei unfertigen: „Verwerfen“ → „Auftrag und Foto löschen?“, Hinweis „Es entsteht keine Lektion“; damit
+  das stimmt, liest die Arbeitssitzung vor dem Packen das Auftragsdokument noch einmal und pusht nichts, wenn es
+  fehlt (CLAUDE.md, Schritt 5). Fertige Karten zeigen das Foto („Foto“). Nicht gebaut: eine Lektion aus der Web App
+  selbst löschen (aus `lektionen.enc.json`) – das geht weiter nur über Claude Code.
 - **3.16 – Fortschritt in jedem Reiter, gleiche Seite ersetzt in der Datei die alte (Rückmeldung des Nutzers
   08.12.2026).** Befund zum Doppel, von der Arbeitssitzung bestätigt: zwei Aufträge (22:10 und 22:34 Uhr), der erste
   im Konto gelöscht; Löschen im Konto nimmt den Eintrag nicht aus `lektionen.enc.json`, und `paket` ersetzte nur

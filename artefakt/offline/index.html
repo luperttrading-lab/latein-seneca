@@ -497,11 +497,12 @@ h3 { font-size: 17px; margin: 18px 0 6px; }
 #hgleiste .hgtext { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hgleiste .tbalken { display: block; margin-top: 5px; }
 .hgkarte .tbalken i, #hgleiste .tbalken i { transition: width .6s ease; }
+.hgkarte .hgwas { display: block; margin-top: 2px; }
 
 </style>
 <title>Latein Satz für Satz</title>
 <script>
-const APP_VERSION = '3.16';          // bei JEDER Änderung hochzählen
+const APP_VERSION = '3.17';          // bei JEDER Änderung hochzählen
 window.APP_KONFIG = {"name":"Latein Satz für Satz","start":"bibliothek","beispiel":false,"eingebaut":false,"speicher":"latein","webapp":true,"artefakt":"https://claude.ai/artifact/DbHCWFFm1iCh3JLk5m7Nzz"};
 </script>
 </head>
@@ -3637,7 +3638,7 @@ function renderBibliothek() {
       <span class="tinfo"><span class="tmarke">In Arbeit</span><span class="ttitel">${esc(arbeit.werk || 'Neue Seite')}</span>
         <span class="tunter">${esc(arbeit.stelle || '')}</span>
         <span class="tstand">${esc(Werkstatt.standText(arbeit))}</span></span></button>` : ''}
-    ${auftraege.map(auftragsKarte).join('')}
+    ${[...auftraege.filter(a => a.status !== 'fertig'), ...auftraege.filter(a => a.status === 'fertig')].map(auftragsKarte).join('')}
     ${ALLE.length > 5 ? `<input type="search" id="suche" class="suche" placeholder="Suchen: Titel, Lektion oder lateinisches Wort" value="${esc(bibSuche)}" autocomplete="off">` : ''}
     ${ALLE.length ? `<ul class="regal" id="regal">${regalHtml()}</ul>` : ''}
     ${kannPakete() ? `<div class="karte offlinekarte"><div class="wlabel">Offline-App</div>
@@ -4095,7 +4096,8 @@ function planeAuftragsblick() {
   }, 1000);
   if (offen) hgTimer = setTimeout(() => { if (document.visibilityState === 'visible') ladeAuftraege(); else planeAuftragsblick(); }, HG.takt);
 }
-// Karte wegnehmen: bei fertigen nur aufräumen (die Lektion liegt in der Web App), sonst den Auftrag verwerfen
+// Karte löschen: bei fertigen gehen nur Karte und Foto (die Lektion liegt in der Web App), sonst der ganze Auftrag.
+// Fertige Karten bleiben stehen, bis der Nutzer sie löscht – sie sind die Liste dessen, was in der Web App liegt.
 async function verwirfAuftrag(id) {
   const a = auftraege.find(x => x.id === id);
   if (!a) return;
@@ -4162,13 +4164,16 @@ function auftragsKarte(a) {
   const anstossen = a.status === 'fehler' || haengt || (a.status === 'wartet' && alt);
   return `<div class="tkarte arbeit hgkarte${fertig ? ' fertig' : ''}" data-auftrag="${esc(a.id)}">
       <span class="tbild">${bildHtml(a.fotos, (a.einheiten?.[0]?.text || '').split(' ')[0])}</span>
-      <span class="tinfo"><span class="tmarke">Im Hintergrund</span><span class="ttitel">${esc(a.werk || 'Neue Seite')}</span>
+      <span class="tinfo"><span class="tmarke">${fertig ? 'In der Web App' : 'Im Hintergrund'}</span><span class="ttitel">${esc(a.werk || 'Neue Seite')}</span>
         <span class="tunter">${esc(a.stelle || '')}</span>
         <span class="tstand">${esc(lage)}</span>
         <span class="tbalken"${anteil == null ? ' hidden' : ''}><i style="width:${anteil || 0}%"></i></span>
         <span class="knoepfe">${fertig ? `<a class="btn2 klein" href="${WEBAPP}" target="_blank" rel="noopener">Web App öffnen</a>` : ''}
           ${anstossen ? `<button class="btn2 klein" data-act="auftrag-anstossen" data-id="${esc(a.id)}" type="button">Nochmal anstoßen</button>` : ''}
-          <button class="btn2 klein" data-act="auftrag-weg" data-id="${esc(a.id)}"${fertig ? ' data-sicher="1"' : ''} type="button">${fertig ? 'Ausblenden' : 'Verwerfen'}</button></span></span></div>`;
+          ${fertig && a.fotos?.length ? `<button class="btn2 klein" data-act="auftrag-foto" data-id="${esc(a.id)}" type="button">Foto</button>` : ''}
+          <button class="btn2 klein" data-act="auftrag-weg" data-id="${esc(a.id)}" data-frage="${fertig ? 'Karte und Foto löschen?' : 'Auftrag und Foto löschen?'}" type="button">${fertig ? 'Karte löschen' : 'Verwerfen'}</button></span>
+        <span class="leise fklein hgwas">${fertig ? 'Löschen nimmt nur diese Karte und das Foto hier weg. Die Lektion bleibt in der Web App.'
+          : 'Verwerfen löscht Auftrag und Foto. Es entsteht keine Lektion.'}</span></span></div>`;
 }
 
 // claude.ai: Zugang (Passwort, Salz) im Konto, je eigene Seite ein verschlüsseltes Paket
@@ -4401,8 +4406,10 @@ document.addEventListener('click', e => {
       return (neu ? auftragsSammlung().doc(id).set(neu).catch(() => {}) : Promise.resolve()).then(() => stosseAn(id, start)).then(panne => { showInfo(panne || 'Angestoßen – die Analyse startet in ein bis zwei Minuten.', panne ? 8 : 4); ladeAuftraege(); el.disabled = false; });
     }
     case 'auftrag-weg':
-      if (el.dataset.sicher !== '1') return schaerfe(el, 'Wirklich verwerfen?');
+      // immer zwei Tipps, und der zweite sagt, was gelöscht wird (bis 3.16 löschte „Ausblenden“ beim ersten Tipp auch das Foto)
+      if (el.dataset.sicher !== '1') return schaerfe(el, el.dataset.frage || 'Wirklich löschen?');
       return verwirfAuftrag(el.dataset.id);
+    case 'auftrag-foto': { const a = auftraege.find(x => x.id === el.dataset.id); return a && zeigeFotos(a.fotos, a.werk); }
     case 'zugang-speichern': return speichereZugang();
     case 'holen': holStatus = 'Hole Lektionen …'; render(); return holeLektionen(true);
     case 'holen-entfernte': merkeEntfernt([]); holStatus = 'Hole Lektionen …'; render(); return holeLektionen(true);
